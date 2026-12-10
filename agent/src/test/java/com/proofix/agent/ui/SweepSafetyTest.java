@@ -86,7 +86,7 @@ class SweepSafetyTest {
         Events events = new Events();
         try (TelemetryCollector tc = new TelemetryCollector(0);
              UiWorkbench wb = new UiWorkbench(events, tc, new PolyglotRepoService(workspace), approver)) {
-            wb.cloneAndAnalyze(repo.toString());
+            wb.openFromTerminal(repo.toString());
             Map<String, Object> res = wb.startCheckAll(body(allowWrites, targetBase()), null);
             assertEquals(Boolean.TRUE, res.get("accepted"), String.valueOf(res));
             long deadline = System.currentTimeMillis() + 30_000;
@@ -142,7 +142,7 @@ class SweepSafetyTest {
                  asked.incrementAndGet();
                  return true;
              })) {
-            wb.cloneAndAnalyze(repo.toString());
+            wb.openFromTerminal(repo.toString());
             for (String url : List.of("http://example.invalid:8080", "http://10.0.0.1:8080", "file:///tmp/x")) {
                 Map<String, Object> res = wb.startCheckAll(body(true, url), null);
                 assertEquals(Boolean.FALSE, res.get("accepted"), url);

@@ -205,9 +205,20 @@ public final class PolyglotRepoService implements AutoCloseable {
         }
     }
 
-    /** Clones a Git URL (with Windows OpenSSL fallback on schannel SSL errors) or opens a local folder. */
+    /** The page's clone box: a plain https:// URL only ({@link GitCloneService#requireHttpsUrl}). */
+    public RepoHandle cloneHttpsRepo(String url, Consumer<String> progressListener) throws IOException {
+        return handle(gitCloneService.cloneHttps(url, progressListener));
+    }
+
+    /**
+     * The terminal's {@code devbuddy ui --repo} only: clones a Git URL (with Windows OpenSSL fallback on schannel
+     * SSL errors) or opens a local folder.
+     */
     public RepoHandle cloneOrOpenRepo(String source, Consumer<String> progressListener) throws IOException {
-        GitCloneService.CloneResult r = gitCloneService.cloneOrOpen(source, progressListener);
+        return handle(gitCloneService.cloneOrOpen(source, progressListener));
+    }
+
+    private static RepoHandle handle(GitCloneService.CloneResult r) {
         String id = UUID.randomUUID().toString().substring(0, 8);
         String name = r.localPath().getFileName() != null ? r.localPath().getFileName().toString() : "repository";
         return new RepoHandle(id, name, r.source(), r.localPath(), r.cloned(), r.usedOpenSslFallback(), r.commitSha(), r.durationMs());

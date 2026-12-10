@@ -127,7 +127,7 @@ class TelemetryAndWorkbenchTest {
             });
             try (TelemetryCollector tc = new TelemetryCollector(0);
                  UiWorkbench wb = new UiWorkbench(events, tc)) {
-                Map<String, Object> res = wb.cloneAndAnalyze(tmp.toString());
+                Map<String, Object> res = wb.openFromTerminal(tmp.toString());
                 assertTrue(Boolean.TRUE.equals(res.get("ok")));
             }
             assertEquals(1, flowEvents.size());
@@ -173,12 +173,7 @@ class TelemetryAndWorkbenchTest {
                 HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
                 // 1. Clone/open the local FastAPI repo
-                String cloneBody = JSON.writeValueAsString(Map.of("source", tmp.toString()));
-                HttpResponse<String> cloneRes = http.send(HttpRequest.newBuilder(URI.create(uiBase + "/repo/clone"))
-                        .header(UiServer.TOKEN_HEADER, token)
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(cloneBody)).build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(200, cloneRes.statusCode(), cloneRes.body());
+                page.workbench().openFromTerminal(tmp.toString()); // a local folder: the clone box takes https only
                 assertTrue(page.workbench().hasClonedRepo());
 
                 // 2. Ask in chat to test selected templated endpoint
@@ -261,12 +256,7 @@ class TelemetryAndWorkbenchTest {
                 String targetBase = "http://127.0.0.1:" + target.getAddress().getPort();
                 HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-                HttpResponse<String> cloneRes = http.send(HttpRequest.newBuilder(URI.create(uiBase + "/repo/clone"))
-                        .header(UiServer.TOKEN_HEADER, token)
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("source", tmp.toString()))))
-                        .build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(200, cloneRes.statusCode(), cloneRes.body());
+                page.workbench().openFromTerminal(tmp.toString()); // a local folder: the clone box takes https only
 
                 String sweepBody = JSON.writeValueAsString(Map.of(
                         "baseUrl", targetBase,
@@ -401,12 +391,7 @@ class TelemetryAndWorkbenchTest {
                 HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
                 // 1. Initial clone/analyze must emit ALL 10 endpoints (no 4-endpoint cap)
-                HttpResponse<String> cloneRes = http.send(HttpRequest.newBuilder(URI.create(uiBase + "/repo/clone"))
-                        .header(UiServer.TOKEN_HEADER, token)
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("source", tmp.toString()))))
-                        .build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(200, cloneRes.statusCode(), cloneRes.body());
+                page.workbench().openFromTerminal(tmp.toString()); // a local folder: the clone box takes https only
 
                 java.util.List<Map<String, Object>> initialFlows = page.events().of("flow");
                 assertEquals(1, initialFlows.size(), "Expected initial analysis flow event");

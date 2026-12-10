@@ -1,5 +1,5 @@
 // DevBuddy Any-Repo & Any-Language Workbench Bar:
-// Real-time Git URL cloner or local path scanner, language/framework/endpoint detector,
+// https:// Git URL cloner (the server refuses anything else), language/framework/endpoint detector,
 // 1-click Start App / Attach URL / Stop App / Run Quick Check.
 "use strict";
 
@@ -125,9 +125,13 @@ const DBRepo = (() => {
   async function cloneOrScan() {
     const source = $("repo-source").value.trim();
     if (!source || busy || DB.isEnded()) return;
+    if (!source.toLowerCase().startsWith("https://")) {
+      setStatus("Only https:// Git URLs can be cloned here.", "bad");
+      return;
+    }
     busy = true;
     setControls();
-    setStatus("Cloning / scanning " + source + "...", "");
+    setStatus("Cloning...", ""); // never echo the typed value: it may hold a token
     try {
       const r = await DB.post("/repo/clone", { source: source });
       if (r.status >= 200 && r.status < 300 && r.json && r.json.ok) {

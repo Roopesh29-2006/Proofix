@@ -95,14 +95,31 @@ public final class UiWorkbench implements AutoCloseable {
         return out;
     }
 
-    /** Clones a Git URL or opens a local directory and runs universal multi-language analysis. */
+    /**
+     * The page's clone box: clones a plain https:// URL only, then runs universal multi-language analysis.
+     * Anything else (http, ssh, git, file, user@host:path, a local folder, a user name or token in the URL) is
+     * refused with an {@link IllegalArgumentException} before anything is shown or run.
+     */
     public Map<String, Object> cloneAndAnalyze(String source) throws IOException {
+        String url = com.proofix.agent.polyglot.GitCloneService.requireHttpsUrl(source);
+        emitProgress("Cloning " + url + "...");
+        return analyze(repoService.cloneHttpsRepo(url, this::emitProgress));
+    }
+
+    /**
+     * The terminal's {@code devbuddy ui --repo} only: a Git URL or a local folder, as typed by the person on their
+     * own machine. The page never calls this.
+     */
+    public Map<String, Object> openFromTerminal(String source) throws IOException {
         if (source == null || source.isBlank()) {
             throw new IllegalArgumentException("Provide a Git URL or local repository path.");
         }
         String trimmed = source.strip();
         emitProgress("Cloning / opening " + trimmed + "...");
-        PolyglotRepoService.RepoHandle handle = repoService.cloneOrOpenRepo(trimmed, this::emitProgress);
+        return analyze(repoService.cloneOrOpenRepo(trimmed, this::emitProgress));
+    }
+
+    private Map<String, Object> analyze(PolyglotRepoService.RepoHandle handle) throws IOException {
         currentHandle = handle;
         emitProgress("Analyzing stack, runtime, and endpoints in " + handle.name() + "...");
         RepoAnalysis analysis = repoService.analyzeRepo(handle.localPath());

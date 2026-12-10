@@ -111,7 +111,7 @@ public final class UiCommand {
 
             if (repo != null && !repo.isBlank()) {
                 try {
-                    page.workbench().cloneAndAnalyze(repo);
+                    page.workbench().openFromTerminal(repo); // typed here: a Git URL or local folder, as before
                 } catch (IOException | RuntimeException e) {
                     page.events().emit("error", Map.of("text", "Could not open " + repo + ": " + e.getMessage()));
                 }

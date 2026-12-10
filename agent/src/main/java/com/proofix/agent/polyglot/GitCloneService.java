@@ -48,9 +48,71 @@ public final class GitCloneService {
         return clonesRoot;
     }
 
+    /** Told when a URL in the page's clone box has a user name or token in it. Never repeats the URL. */
+    public static final String CREDENTIALS_IN_URL = "This URL has a user name or token in it. Remove it and paste the plain "
+            + "https:// URL; for a private repository, sign in once with Git Credential Manager "
+            + "(it comes with Git for Windows) and DevBuddy's clone uses that sign-in.";
+
     /**
-     * Clones a Git URL (HTTPS/SSH) into the managed clones directory with real-time progress,
-     * or opens an existing local directory path directly.
+     * The check for the page's clone box: only a plain {@code https://} URL with a host and no user name or
+     * token. Anything else (http, ssh, git, file, {@code user@host:path}, a local folder, a value starting with
+     * {@code -}) is refused with an {@link IllegalArgumentException} whose message never repeats the value.
+     *
+     * @return the URL, stripped
+     */
+    public static String requireHttpsUrl(String raw) {
+        if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Paste an https:// Git URL.");
+        String s = raw.strip();
+        if (s.startsWith("-")) throw new IllegalArgumentException("A repository URL cannot start with \"-\".");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) {
+                throw new IllegalArgumentException("A repository URL cannot contain spaces or control characters.");
+            }
+        }
+        if (!s.regionMatches(true, 0, "https://", 0, 8)) {
+            throw new IllegalArgumentException("Only https:// Git URLs can be cloned here (http, ssh, git, file, "
+                    + "user@host:path and local folders are not accepted).");
+        }
+        java.net.URI uri;
+        try {
+            uri = new java.net.URI(s);
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalArgumentException("That is not a valid https:// URL.");
+        }
+        if (uri.getRawUserInfo() != null || s.substring(8).split("[/?#]", 2)[0].contains("@")) {
+            throw new IllegalArgumentException(CREDENTIALS_IN_URL);
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException("That https:// URL has no host name.");
+        }
+        return s;
+    }
+
+    /**
+     * The git command for one clone: {@code --} ends git's options, so the URL and folder are never read as one.
+     */
+    static List<String> cloneCommand(String url, Path targetDir, boolean openSsl) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add("git");
+        if (openSsl) {
+            cmd.add("-c");
+            cmd.add("http.sslBackend=openssl");
+        }
+        cmd.addAll(List.of("clone", "--depth", "1", "--progress", "--", url, targetDir.toString()));
+        return List.copyOf(cmd);
+    }
+
+    /** The page's clone box: clones a plain https:// URL ({@link #requireHttpsUrl}) into the clones folder. */
+    public CloneResult cloneHttps(String rawUrl, Consumer<String> progressListener) throws IOException {
+        String url = requireHttpsUrl(rawUrl);
+        return cloneInto(url, progressListener, System.nanoTime());
+    }
+
+    /**
+     * For the terminal's {@code devbuddy ui --repo} only (the person typed it on their own machine): clones a Git
+     * URL into the managed clones directory, or opens an existing local directory directly. The page never calls
+     * this; its clone box uses {@link #cloneHttps}.
      */
     public CloneResult cloneOrOpen(String rawSource, Consumer<String> progressListener) throws IOException {
         if (rawSource == null || rawSource.isBlank()) {
@@ -70,13 +132,17 @@ public final class GitCloneService {
             return new CloneResult(local, source, false, false, branch, sha, elapsedMs(t0));
         }
 
+        return cloneInto(source, progressListener, t0);
+    }
+
+    private CloneResult cloneInto(String source, Consumer<String> progressListener, long t0) throws IOException {
         Files.createDirectories(clonesRoot);
         String slug = slugFromUrl(source);
         String hash = shortHash(source + "-" + System.currentTimeMillis());
         Path targetDir = clonesRoot.resolve(slug + "-" + hash);
 
         emit(progressListener, "Cloning " + source + " ...");
-        List<String> primaryCmd = List.of("git", "clone", "--depth", "1", "--progress", source, targetDir.toString());
+        List<String> primaryCmd = cloneCommand(source, targetDir, false);
         ExecResult first = runGitClone(primaryCmd, progressListener);
 
         if (first.exitCode == 0) {
@@ -89,9 +155,7 @@ public final class GitCloneService {
         if (IS_WINDOWS && isSchannelSslFailure(first.output)) {
             emit(progressListener, "Windows schannel SSL check failed; retrying with OpenSSL backend (SSL verification stays enabled)...");
             deleteQuietly(targetDir);
-            List<String> retryCmd = List.of(
-                    "git", "-c", "http.sslBackend=openssl",
-                    "clone", "--depth", "1", "--progress", source, targetDir.toString());
+            List<String> retryCmd = cloneCommand(source, targetDir, true);
             ExecResult second = runGitClone(retryCmd, progressListener);
             if (second.exitCode == 0) {
                 emit(progressListener, "Clone complete via OpenSSL backend: " + targetDir.getFileName());
