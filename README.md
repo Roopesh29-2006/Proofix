@@ -4,6 +4,66 @@ An AI agent that finds out why a web app slows down under traffic, tests its own
 
 Demo video (3 min): <YouTube link> Live replay of a real run: <replay link> Built for Build 2036 (TiE Global Summit) · Track: Applied AI & Agentic Intelligence
 
+## Relate by Neo4j
+
+DevBuddy stores what it measures (code, load-test runs, findings, fixes and their proofs) as one
+connected graph in Relate. People and AI agents can ask why an app is slow and see the measured
+proof, in plain Cypher. Details: docs/relate/README.md. The five questions with real output: docs/relate/QUESTIONS.md.
+
+Try it in 3 commands, without building DevBuddy (from a clone of this repo):
+
+```
+# Windows (PowerShell; open a new terminal after the install)
+irm https://relatedb.ai/install.ps1 | iex
+Get-Content examples\relate\questions\1-why-is-it-slow.cypher | relate query --markdown -d examples\relate\quickcart.rl --param method=POST --param path=/checkout
+Get-Content examples\relate\questions\5-did-the-fix-work.cypher | relate query --markdown -d examples\relate\quickcart.rl --param kind=MANY_DB_CALLS
+
+# Linux or macOS (relate goes to ~/.local/bin; put it on the PATH)
+curl -sSfL https://relatedb.ai/install.sh | bash
+relate query --markdown -d examples/relate/quickcart.rl --param method=POST --param path=/checkout < examples/relate/questions/1-why-is-it-slow.cypher
+relate query --markdown -d examples/relate/quickcart.rl --param kind=MANY_DB_CALLS < examples/relate/questions/5-did-the-fix-work.cypher
+```
+
+Question 1, "why is POST /checkout slow?":
+
+| slowestRun                         | users | p95Ms    | finding         | at                                               | tbl         | dbCallsPerRequest | callsFromStep | waitShare |
+|------------------------------------|-------|----------|-----------------|--------------------------------------------------|-------------|-------------------|---------------|-----------|
+| "20261129-152853-eb2bdf-users-100" | 100   | 3084.211 | "POOL_WAIT"     | <null>                                           | <null>      | <null>            | <null>        | 0.892     |
+| "20261129-152853-eb2bdf-users-100" | 100   | 3084.211 | "MANY_DB_CALLS" | "com.quickcart.demo.CartItemRepository.findById" | "cart_item" | 53.0              | 50.0          | <null>    |
+
+Question 5, "did the fix for MANY_DB_CALLS work?":
+
+| branch                  | edges              | verdict           | users | beforeP95Ms | afterP95Ms | testsFailedAfter | answersSame | date                             |
+|-------------------------|--------------------|-------------------|-------|-------------|------------|------------------|-------------|----------------------------------|
+| "feature/angiogram-map" | ["TRIED"]          | "NO REAL CHANGE"  | 100   | 2594.0      | 2417.7     | 0                | true        | "2026-11-28T13:38:14.238539400Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "BROKE SOMETHING" | 100   | 915.6       | 144.9      | 0                | false       | "2026-11-28T08:43:49.139282600Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 1082.1      | 141.6      | 0                | true        | "2026-11-28T09:23:45.670060800Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
+| "fix/pool-only"         | ["TRIED"]          | "IMPROVED"        | 100   | 1126.2      | 601.1      | 0                | true        | "2026-11-28T09:29:43.513333300Z" |
+
+Agent access over MCP, read-only (only `read_cypher` and `get_schema` are offered), for example in Claude Code:
+
+```
+claude mcp add devbuddy-graph -- relate serve --mcp stdio --database <path-to-repo>/examples/relate/quickcart.rl --read-only
+```
+
+Why Relate: one single-file store per app that you can commit, share and inspect, works offline,
+and keeps the data on the laptop (the relate CLI itself sends anonymous usage metrics unless you run
+`relate telemetry off`). DevBuddy's runner already keeps its code maps in Relate; the
+export is plain Cypher (examples/relate/quickcart.cypher) loaded with the relate CLI.
+
+On your own app: `devbuddy graph export --config devbuddy.yml --out myapp.rl`. L1 code needs the
+app's Java source; L2 runs need DevBuddy load tests or a `devbuddy test` report; L3 findings need
+traced runs; L4 proofs need DevBuddy's prove-fix runs. The full graph is for Spring Boot apps
+DevBuddy can start; other apps get the code graph only (Java source); table names come from the
+code (`source: 'code'`). Only measured numbers are exported.
+
+```
+(:Endpoint)-[:HANDLED_BY]->(:Method)-[:CALLS]->(:Method)-[:QUERIES {timesPerRequest}]->(:Table)
+(:Run)-[:TESTED {p95, errors}]->(:Endpoint)     (:Run)-[:FOUND]->(:Finding)-[:AT]->(:Method)
+(:Fix)-[:PROVED_BY]->(:Proof)-[:BEFORE|AFTER]->(:Run)     (:Fix)-[:FIXES|TRIED]->(:Finding)
+```
+
 The problem
 
 Apps that work fine in testing fail when real traffic arrives: a sale, a ticket launch, a festival rush. When that happens:
