@@ -21,7 +21,7 @@ const DBRepo = (() => {
   function setControls() {
     const ended = DB.isEnded();
     const dis = ended || busy;
-    for (const id of ["repo-source", "repo-clone-btn", "repo-levels", "repo-start-btn", "repo-attach-btn", "repo-check-btn", "repo-check-all-btn"]) {
+    for (const id of ["repo-source", "repo-clone-btn", "repo-levels", "repo-start-btn", "repo-attach-btn", "repo-check-btn", "repo-check-all-btn", "repo-allow-writes"]) {
       const n = $(id);
       if (n) n.disabled = dis;
     }
@@ -328,6 +328,7 @@ const DBRepo = (() => {
         baseUrl: baseUrl,
         targetP95Ms: targetP95Ms,
         levels: levels,
+        allowWrites: $("repo-allow-writes").checked === true,
       });
       if (r.status === 202 || (r.status === 200 && r.json && r.json.accepted)) {
         setStatus("Sweeping " + (r.json.total || 0) + " endpoints...", "good");

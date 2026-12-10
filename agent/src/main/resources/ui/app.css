@@ -619,6 +619,7 @@ a { color: var(--accent); }
 .repo-levels { width: 132px; }
 .repo-num { width: 84px; }
 .repo-actions { display: flex; gap: var(--s2); margin-left: auto; flex-wrap: wrap; }
+.repo-writes { display: inline-flex; gap: var(--s1); font-size: 13px; color: var(--text-2); white-space: nowrap; }
 
 /* Live Telemetry KPI strip & SVG charts */
 .kpi-grid {

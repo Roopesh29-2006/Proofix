@@ -289,7 +289,8 @@ class TelemetryAndWorkbenchTest {
                 Map<String, Object> done = doneEvents.get(0);
                 assertEquals(4, ((Number) done.get("total")).intValue());
                 assertEquals(1, ((Number) done.get("authRequired")).intValue());
-                assertEquals(1, ((Number) done.get("schemaRequired")).intValue());
+                assertEquals(0, ((Number) done.get("schemaRequired")).intValue(), "POST /create is a write: not sent by default");
+                assertEquals(1, ((Number) done.get("skipped")).intValue());
                 assertEquals(0, ((Number) done.get("errors")).intValue());
                 int passed = ((Number) done.get("passed")).intValue();
                 int degraded = ((Number) done.get("degraded")).intValue();

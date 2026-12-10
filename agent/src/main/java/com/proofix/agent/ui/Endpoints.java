@@ -167,7 +167,8 @@ public final class Endpoints {
                 if (b == null) return;
                 Map<String, Object> res = workbench.startCheckAll(b, null);
                 boolean accepted = Boolean.TRUE.equals(res.get("accepted"));
-                UiServer.json(x, accepted ? 202 : 409, res);
+                boolean refused = Boolean.TRUE.equals(res.get("refused"));
+                UiServer.json(x, accepted ? 202 : refused ? 400 : 409, res);
             });
             server.endpoint("/proof/card", x -> {
                 JsonNode b = post(x);
