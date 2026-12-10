@@ -81,6 +81,14 @@ public final class CypherScript {
         return edgeCounts.getOrDefault(type, 0);
     }
 
+    public long totalNodes() {
+        return nodeCounts.values().stream().mapToLong(Integer::longValue).sum();
+    }
+
+    public long totalEdges() {
+        return edgeCounts.values().stream().mapToLong(Integer::longValue).sum();
+    }
+
     public int size() {
         return lines.size();
     }

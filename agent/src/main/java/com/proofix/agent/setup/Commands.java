@@ -15,6 +15,7 @@ public final class Commands {
                    devbuddy doctor [--config devbuddy.yml]
                    devbuddy verify-host <https-url>
                    devbuddy test --config devbuddy.yml [--i-own-this-host]
+                   devbuddy graph export --config devbuddy.yml --out <name>.rl [--graph <map.rl>] [--report <dir>]... [--relate <path>]
                    devbuddy chat ...   (see chat --help)""";
 
     static TestCommand.Env defaultEnv(Path cwd) throws com.proofix.runner.angio.AngioException {
@@ -50,6 +51,19 @@ public final class Commands {
                     yield TestCommand.run(args, defaultEnv(cwd), out, err);
                 } catch (com.proofix.runner.angio.AngioException e) {
                     err.println("test: " + e.getMessage());
+                    yield 1;
+                }
+            }
+            case "graph" -> {
+                try {
+                    Path root = com.proofix.runner.angio.AngioPaths.fromSystem().root();
+                    yield com.proofix.agent.relate.GraphExportCommand.run(args, new com.proofix.agent.relate.GraphExportCommand.Env(cwd, root,
+                            given -> {
+                                Path exe = com.proofix.agent.relate.RelateCli.find(given, System::getenv);
+                                return exe == null ? null : com.proofix.agent.relate.RelateCli.real(exe);
+                            }), out, err);
+                } catch (com.proofix.runner.angio.AngioException e) {
+                    err.println("graph: " + e.getMessage());
                     yield 1;
                 }
             }

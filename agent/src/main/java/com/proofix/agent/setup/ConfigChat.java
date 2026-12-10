@@ -59,7 +59,7 @@ public final class ConfigChat {
         Path appDir = c.target().appDir() == null ? null : cfgDir.resolve(c.target().appDir()).normalize();
         if (!a.contains("--graph")) {
             if (appDir == null) throw new ChatOptions.UsageException("--config: give --graph, or target.appDir so DevBuddy can map the code");
-            Path graph = paths.root().resolve("graphs").resolve("app-" + hash(appDir.toString()) + ".rl");
+            Path graph = mapFor(paths.root(), appDir);
             try {
                 out.println("Mapping your code...");
                 InitDetector.writeGraph(appDir, graph);
@@ -133,6 +133,11 @@ public final class ConfigChat {
             b.append(w.isEmpty() || w.chars().anyMatch(Character::isWhitespace) ? "\"" + w + "\"" : w);
         }
         return b.toString();
+    }
+
+    /** The code map {@code --config} writes for the app in {@code appDir} (also where its runs are saved). */
+    public static Path mapFor(Path dataRoot, Path appDir) {
+        return dataRoot.resolve("graphs").resolve("app-" + hash(appDir.toString()) + ".rl");
     }
 
     static String hash(String s) {
