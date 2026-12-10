@@ -55,16 +55,21 @@ public final class InitDetector {
 
     /** Writes the code map of {@code repo} (what the chat's read tools use) to {@code out}. */
     public static void writeGraph(Path repo, Path out) throws IOException {
-        if (!Files.isDirectory(repo)) throw new IOException("not a folder");
-        ScanResult scan = Scanner.forRepo(Limits.DEFAULTS).scan(repo);
-        Detection d = new StackDetector(Limits.DEFAULTS.maxMarkerBytes()).detect(scan);
-        ConfigFactsExtractor.Result r = ConfigFactsExtractor.extract(scan, d, new MarkerReader(scan.root(), Limits.DEFAULTS.maxMarkerBytes()));
+        com.proofix.runner.graph.GraphModel graph = scanGraph(repo);
         Files.createDirectories(out.toAbsolutePath().getParent());
         try {
-            com.proofix.runner.graph.store.GraphStore.write(r.graph(), out);
+            com.proofix.runner.graph.store.GraphStore.write(graph, out);
         } catch (com.proofix.runner.graph.store.GraphStore.GraphStoreException e) {
             throw new IOException("the code map could not be written", e);
         }
+    }
+
+    /** The code map of {@code repo}, in memory (nothing is written). */
+    public static com.proofix.runner.graph.GraphModel scanGraph(Path repo) throws IOException {
+        if (!Files.isDirectory(repo)) throw new IOException("not a folder");
+        ScanResult scan = Scanner.forRepo(Limits.DEFAULTS).scan(repo);
+        Detection d = new StackDetector(Limits.DEFAULTS.maxMarkerBytes()).detect(scan);
+        return ConfigFactsExtractor.extract(scan, d, new MarkerReader(scan.root(), Limits.DEFAULTS.maxMarkerBytes())).graph();
     }
 
     public static Detected detect(Path repo) throws IOException {
