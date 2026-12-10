@@ -206,7 +206,7 @@ public final class UiWorkbench implements AutoCloseable {
         if (!m.find()) return List.of();
         int n = Integer.parseInt(m.group(1));
         if (n <= 0) return List.of();
-        int cap = Math.min(n, 500);
+        int cap = Math.min(n, com.proofix.runner.angio.LoadGenerator.MAX_USERS);
         if (cap <= 5) return List.of(cap);
         if (cap <= 15) return List.of(Math.max(1, cap / 2), cap);
         int s1 = Math.max(5, cap / 10);
@@ -258,8 +258,8 @@ public final class UiWorkbench implements AutoCloseable {
 
         if (events != null) {
             events.emit("user", Map.of("text", question));
-            events.emit("busy", Map.of("busy", true, "text", "Testing " + pageLabel + " (" + levels + " users)..."));
         }
+        // Only a proposal: runCheckAsync asks the approver first and sends nothing without a yes.
         runner.submit(() -> runCheckAsync(req, pageLabel, targetMs, true));
         return Map.of("accepted", true, "page", pageLabel, "baseUrl", baseUrl, "levels", levels);
     }
@@ -346,24 +346,62 @@ public final class UiWorkbench implements AutoCloseable {
                 : List.of(new PolyglotEndpoint("GET", "/", "", 0, "generic", ""));
         List<Integer> levels = parseLevels(body);
 
-        if (events != null) {
-            if (chatQuestion != null && !chatQuestion.isBlank()) {
-                events.emit("user", Map.of("text", chatQuestion));
-            }
-            events.emit("busy", Map.of("busy", true, "text", "Sweeping " + endpoints.size() + " endpoints..."));
-            events.emit("notice", Map.of("text", "Starting All-Endpoints Sweep across " + endpoints.size() + " endpoints..."));
-            events.emit("sweep_start", Map.of("total", endpoints.size(), "baseUrl", baseUrl, "targetP95Ms", targetMs));
+        boolean fromChat = chatQuestion != null && !chatQuestion.isBlank();
+        if (fromChat && events != null) {
+            events.emit("user", Map.of("text", chatQuestion));
         }
+        if (!fromChat) emitSweepStart(endpoints.size(), baseUrl, targetMs); // a button click is the yes
         String finalBaseUrl = baseUrl;
-        runner.submit(() -> runCheckAllAsync(finalBaseUrl, endpoints, targetMs, levels, chatQuestion != null, allowWrites));
+        // From the chat this is only a proposal: runCheckAllAsync asks the approver first.
+        runner.submit(() -> runCheckAllAsync(finalBaseUrl, endpoints, targetMs, levels, fromChat, allowWrites));
         return Map.of("accepted", true, "total", endpoints.size(), "baseUrl", baseUrl);
+    }
+
+    /** The approval question for a sweep asked for in the chat: probes plus a short load test. */
+    record SweepAsk(String baseUrl, int routes, int users) implements Approver.Ask {
+        @Override
+        public String question() {
+            return "Run an all-endpoints sweep at " + baseUrl + ": one GET to each of " + routes
+                    + (routes == 1 ? " route" : " routes") + ", then load-test up to " + SWEEP_LOAD_ROUTES
+                    + " healthy GET routes at " + users + (users == 1 ? " user" : " users") + " for "
+                    + SWEEP_LOAD_SECONDS + " s each? [y/n] ";
+        }
+    }
+
+    static final int SWEEP_LOAD_ROUTES = 6;
+    static final int SWEEP_LOAD_SECONDS = 2;
+
+    private static int sweepLoadUsers(List<Integer> levels) {
+        return levels.isEmpty() ? 10 : Math.min(50, levels.get(0));
+    }
+
+    private void emitSweepStart(int total, String baseUrl, int targetMs) {
+        if (events == null) return;
+        events.emit("busy", Map.of("busy", true, "text", "Sweeping " + total + " endpoints..."));
+        events.emit("notice", Map.of("text", "Starting All-Endpoints Sweep across " + total + " endpoints..."));
+        events.emit("sweep_start", Map.of("total", total, "baseUrl", baseUrl, "targetP95Ms", targetMs));
     }
 
     private void runCheckAllAsync(String baseUrl, List<PolyglotEndpoint> endpoints, int targetMs,
                                   List<Integer> levels, boolean fromChat, boolean allowWrites) {
-        telemetry.resetLoadTest("ALL (" + endpoints.size() + " endpoints)");
         List<Map<String, Object>> rows = new ArrayList<>();
         try {
+            if (fromChat) {
+                boolean yes;
+                try {
+                    yes = approver.approve(new SweepAsk(baseUrl, endpoints.size(), sweepLoadUsers(levels)));
+                } catch (RuntimeException e) {
+                    yes = false;
+                }
+                if (!yes) {
+                    if (events != null) {
+                        events.emit("agent", Map.of("text", "Not run: no endpoint sweep at " + baseUrl + " without your yes."));
+                    }
+                    return;
+                }
+                emitSweepStart(endpoints.size(), baseUrl, targetMs);
+            }
+            telemetry.resetLoadTest("ALL (" + endpoints.size() + " endpoints)");
             List<String> writeRoutes = new ArrayList<>();
             for (PolyglotEndpoint ep : endpoints) {
                 if (isWriteMethod(ep.method())) writeRoutes.add(ep.method() + " " + ep.path());
@@ -470,8 +508,8 @@ public final class UiWorkbench implements AutoCloseable {
                 }
             }
             candidates.sort((a, b) -> Double.compare(((Number) b.get("probeMs")).doubleValue(), ((Number) a.get("probeMs")).doubleValue()));
-            int loadLimit = Math.min(6, candidates.size());
-            int loadUsers = levels.isEmpty() ? 10 : Math.min(50, levels.get(0));
+            int loadLimit = Math.min(SWEEP_LOAD_ROUTES, candidates.size());
+            int loadUsers = sweepLoadUsers(levels);
 
             for (int i = 0; i < loadLimit; i++) {
                 Map<String, Object> row = candidates.get(i);
@@ -480,7 +518,7 @@ public final class UiWorkbench implements AutoCloseable {
                 String path = (String) row.get("path");
                 try {
                     PolyglotRepoService.QuickCheckRequest qReq = new PolyglotRepoService.QuickCheckRequest(
-                            baseUrl, method, path, null, List.of(loadUsers), 2);
+                            baseUrl, method, path, null, List.of(loadUsers), SWEEP_LOAD_SECONDS);
                     PolyglotRepoService.QuickCheckResult res = repoService.runQuickCheck(qReq, prog -> {
                         double errPct = prog.requests() > 0 ? (prog.errors() * 100.0) / prog.requests() : 0.0;
                         telemetry.updateLiveLoad(epLabel, prog.users(), prog.rps(), prog.avgMs(),
@@ -852,6 +890,25 @@ public final class UiWorkbench implements AutoCloseable {
     }
 
     private void runCheckAsync(PolyglotRepoService.QuickCheckRequest req, String pageLabel, int targetMs, boolean fromChat) {
+        if (fromChat) {
+            Duration estimate = Duration.ofSeconds((long) req.levels().size() * req.secondsPerLevel());
+            boolean yes;
+            try {
+                yes = approver.approve(new Approver.Proposal(pageLabel, req.levels(), req.secondsPerLevel(), estimate));
+            } catch (RuntimeException e) {
+                yes = false;
+            }
+            if (!yes) {
+                checkRunning.set(false);
+                if (events != null) {
+                    events.emit("agent", Map.of("text", "Not run: no load test on " + pageLabel + " without your yes."));
+                }
+                return;
+            }
+            if (events != null) {
+                events.emit("busy", Map.of("busy", true, "text", "Testing " + pageLabel + " (" + req.levels() + " users)..."));
+            }
+        }
         telemetry.resetLoadTest(pageLabel);
         String sessionId = "qc-" + System.currentTimeMillis();
         if (events != null) {

@@ -190,7 +190,13 @@ class TelemetryAndWorkbenchTest {
                         .POST(HttpRequest.BodyPublishers.ofString(askBody)).build(), HttpResponse.BodyHandlers.ofString());
                 assertEquals(202, askRes.statusCode(), askRes.body());
 
-                // 3. Wait up to 15s for the agent summary event
+                // 3. The test waits for the approval card; say yes
+                long cardDeadline = System.currentTimeMillis() + 15_000;
+                while (page.events().of("approval").isEmpty() && System.currentTimeMillis() < cardDeadline) Thread.sleep(50);
+                assertTrue(!page.events().of("approval").isEmpty(), "the chat asked before testing");
+                assertTrue(page.approver().answer(String.valueOf(page.events().of("approval").get(0).get("id")), true));
+
+                // 4. Wait up to 15s for the agent summary event
                 long deadline = System.currentTimeMillis() + 15_000;
                 java.util.List<Map<String, Object>> agentEvents = java.util.List.of();
                 while (System.currentTimeMillis() < deadline) {
