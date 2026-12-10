@@ -23,10 +23,11 @@ public class CheckoutService {
         if (!carts.existsById(cartId)) return null;
         List<Long> ids = cartItems.findIdsByCartId(cartId);
         long total = 0;
-        // All the cart's items in one query (it was one database round trip per item).
-        List<CartItem> items = cartItems.findAllById(ids);
-        if (items.size() != ids.size()) throw new java.util.NoSuchElementException("a cart item is missing");
-        for (CartItem item : items) {
+        // ANGIO-SLOW (N+1): one database round trip per cart item, so a 50-item cart costs
+        // 50 separate queries. Fix: load the items in one query, e.g. cartItems.findAllById(ids)
+        // or a query by cartId that returns the CartItem rows.
+        for (Long id : ids) {
+            CartItem item = cartItems.findById(id).orElseThrow();
             total += item.getUnitPriceCents() * item.getQuantity();
         }
         PurchaseOrder order = orders.save(new PurchaseOrder(cartId, ids.size(), total));
