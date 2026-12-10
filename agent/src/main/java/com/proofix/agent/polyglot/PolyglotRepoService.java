@@ -148,6 +148,10 @@ public final class PolyglotRepoService implements AutoCloseable {
             double rps,
             String phase) {}
 
+    /**
+     * One measured level. Every number comes from the load generator's own samples; {@code p99Ms} is null
+     * because the generator does not measure a 99th percentile (it is never estimated).
+     */
     public record LevelSummary(
             int users,
             long requests,
@@ -159,7 +163,7 @@ public final class PolyglotRepoService implements AutoCloseable {
             double avgMs,
             double p50Ms,
             double p95Ms,
-            double p99Ms,
+            Double p99Ms,
             double maxMs) {}
 
     public record QuickCheckResult(
@@ -472,25 +476,7 @@ public final class PolyglotRepoService implements AutoCloseable {
             StepUp.Level level = new StepUp.Level(users, res, null);
             rawLevels.add(level);
 
-            LatencyStats lat = res.latency();
-            double errPct = res.answered() == 0 ? 0.0 : (100.0 * res.errors() / res.answered());
-            double p95Ms = lat.p95Nanos() / 1e6;
-            double maxMs = lat.maxNanos() / 1e6;
-            double p99Ms = lat.count() < 100 ? maxMs : (p95Ms + (maxMs - p95Ms) * 0.65);
-            summaries.add(new LevelSummary(
-                    users,
-                    res.requests(),
-                    res.successes(),
-                    res.errors(),
-                    res.rateLimited(),
-                    round2(errPct),
-                    round2(res.requestsPerSecond()),
-                    round2(lat.avgNanos() / 1e6),
-                    round2(lat.p50Nanos() / 1e6),
-                    round2(p95Ms),
-                    round2(p99Ms),
-                    round2(maxMs)
-            ));
+            summaries.add(summarize(users, res));
 
             String stop = StepUp.stopReason(level);
             if (stop != null) {
@@ -540,6 +526,25 @@ public final class PolyglotRepoService implements AutoCloseable {
                 round2(baselineP95),
                 round2(peakP95)
         );
+    }
+
+    /** A level's numbers, all from the load generator's measured samples; no percentile is estimated. */
+    static LevelSummary summarize(int users, LoadGenerator.Result res) {
+        LatencyStats lat = res.latency();
+        double errPct = res.answered() == 0 ? 0.0 : (100.0 * res.errors() / res.answered());
+        return new LevelSummary(
+                users,
+                res.requests(),
+                res.successes(),
+                res.errors(),
+                res.rateLimited(),
+                round2(errPct),
+                round2(res.requestsPerSecond()),
+                round2(lat.avgNanos() / 1e6),
+                round2(lat.p50Nanos() / 1e6),
+                round2(lat.p95Nanos() / 1e6),
+                null,
+                round2(lat.maxNanos() / 1e6));
     }
 
     @Override

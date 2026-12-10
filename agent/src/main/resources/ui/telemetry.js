@@ -41,9 +41,10 @@ const DBTelemetry = (() => {
     const jvmMax = typeof sys.jvmMaxMb === "number" ? sys.jvmMaxMb : 0;
     const jvmPct = typeof sys.jvmMemPct === "number" ? sys.jvmMemPct : 0;
     const rps = typeof load.rps === "number" ? load.rps : 0;
-    const p50 = typeof load.p50Ms === "number" ? load.p50Ms : 0;
+    // p50 and p99 are null when the run did not measure them: shown as "-", never estimated
+    const p50 = typeof load.p50Ms === "number" ? load.p50Ms : null;
     const p95 = typeof load.p95Ms === "number" ? load.p95Ms : 0;
-    const p99 = typeof load.p99Ms === "number" ? load.p99Ms : 0;
+    const p99 = typeof load.p99Ms === "number" ? load.p99Ms : null;
     const errPct = typeof load.errorRatePct === "number" ? load.errorRatePct : 0;
     const target = typeof load.targetP95Ms === "number" ? load.targetP95Ms : 1000;
 
@@ -65,7 +66,7 @@ const DBTelemetry = (() => {
     $("kpi-users").textContent = (load.users || 0) + " users";
 
     $("kpi-p95").textContent = Math.round(p95) + " ms";
-    $("kpi-p50-p99").textContent = "p50 " + Math.round(p50) + " | p99 " + Math.round(p99);
+    $("kpi-p50-p99").textContent = "p50 " + (p50 === null ? "-" : Math.round(p50)) + " | p99 " + (p99 === null ? "-" : Math.round(p99));
     setTileTone("kpi-p95", p95 <= 0 ? "" : p95 <= target ? "good" : "bad");
 
     $("kpi-err").textContent = errPct.toFixed(2) + "%";

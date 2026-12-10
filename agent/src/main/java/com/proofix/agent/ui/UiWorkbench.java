@@ -492,7 +492,7 @@ public final class UiWorkbench implements AutoCloseable {
                 row.put("loadTested", false);
                 rows.add(row);
 
-                telemetry.updateLiveLoad(endpointLabel, 1, 0.0, probeMs, probeMs, probeMs, probeMs,
+                telemetry.updateLiveLoad(endpointLabel, 1, 0.0, probeMs, null, probeMs, null,
                         (double) row.get("errorRatePct"), i + 1L, "ERROR".equals(status) ? 1L : 0L, "probing");
                 if (events != null) {
                     events.emit("sweep_progress", Map.of(
@@ -522,7 +522,7 @@ public final class UiWorkbench implements AutoCloseable {
                     PolyglotRepoService.QuickCheckResult res = repoService.runQuickCheck(qReq, prog -> {
                         double errPct = prog.requests() > 0 ? (prog.errors() * 100.0) / prog.requests() : 0.0;
                         telemetry.updateLiveLoad(epLabel, prog.users(), prog.rps(), prog.avgMs(),
-                                prog.avgMs() * 0.85, prog.p95Ms(), prog.p95Ms() * 1.25,
+                                null, prog.p95Ms(), null, // progress measures avg and p95 only
                                 errPct, prog.requests(), prog.errors(), "loading");
                     });
                     double p95 = res.peakP95Ms();
@@ -920,9 +920,8 @@ public final class UiWorkbench implements AutoCloseable {
         try {
             PolyglotRepoService.QuickCheckResult result = repoService.runQuickCheck(req, prog -> {
                 double errPct = prog.requests() > 0 ? (prog.errors() * 100.0) / prog.requests() : 0.0;
-                double p50Est = prog.avgMs() * 0.85;
-                double p99Est = prog.p95Ms() * 1.25;
-                telemetry.updateLiveLoad(pageLabel, prog.users(), prog.rps(), prog.avgMs(), p50Est, prog.p95Ms(), p99Est,
+                // progress measures avg and p95 only: p50 and p99 stay "not measured", never estimated
+                telemetry.updateLiveLoad(pageLabel, prog.users(), prog.rps(), prog.avgMs(), null, prog.p95Ms(), null,
                         errPct, prog.requests(), prog.errors(), prog.phase());
                 if (events != null) {
                     Map<String, Object> pe = new LinkedHashMap<>();
@@ -1027,7 +1026,7 @@ public final class UiWorkbench implements AutoCloseable {
             sb.append("  * ").append(lvl.users()).append(" users: p50 ")
                     .append(Math.round(lvl.p50Ms())).append(" ms, p95 ")
                     .append(Math.round(lvl.p95Ms())).append(" ms, p99 ")
-                    .append(Math.round(lvl.p99Ms())).append(" ms, ")
+                    .append(lvl.p99Ms() == null ? "-" : Math.round(lvl.p99Ms()) + " ms").append(", ")
                     .append(Math.round(lvl.rps() * 10.0) / 10.0).append(" req/s, ")
                     .append(Math.round(lvl.errorRatePercent() * 10.0) / 10.0).append("% errors\n");
         }

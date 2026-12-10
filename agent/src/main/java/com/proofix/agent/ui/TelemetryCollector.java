@@ -39,9 +39,10 @@ public final class TelemetryCollector implements AutoCloseable {
     private volatile int activeUsers;
     private volatile double liveRps;
     private volatile double liveAvgMs;
-    private volatile double liveP50Ms;
+    /** Null when not measured: p50 and p99 are shown only when a load run measured them, never estimated. */
+    private volatile Double liveP50Ms;
     private volatile double liveP95Ms;
-    private volatile double liveP99Ms;
+    private volatile Double liveP99Ms;
     private volatile double liveErrorRatePct;
     private volatile long totalRequests;
     private volatile long totalErrors;
@@ -53,7 +54,8 @@ public final class TelemetryCollector implements AutoCloseable {
     private volatile Map<String, Object> latestSnapshot;
     private volatile boolean closed;
 
-    public record LevelPoint(int users, double rps, double p50Ms, double p95Ms, double p99Ms, double errorRatePct) {}
+    /** One measured level; {@code p50Ms} and {@code p99Ms} are null when the run did not measure them. */
+    public record LevelPoint(int users, double rps, Double p50Ms, double p95Ms, Double p99Ms, double errorRatePct) {}
 
     public TelemetryCollector() {
         this(DEFAULT_INTERVAL_MS);
@@ -100,8 +102,8 @@ public final class TelemetryCollector implements AutoCloseable {
                     double rps = elapsed > 0 ? reqs / elapsed : liveRps;
                     double avg = numDouble(ev.get("avgMs"), liveAvgMs);
                     double p95 = numDouble(ev.get("p95Ms"), liveP95Ms);
-                    double p50 = avg > 0 ? avg * 0.85 : 0;
-                    double p99 = p95 > 0 ? p95 * 1.25 : 0;
+                    Double p50 = null; // a progress event measures avg and p95 only
+                    Double p99 = null;
                     double errPct = reqs > 0 ? (errs * 100.0) / reqs : 0.0;
                     updateLiveLoad(page, users, rps, avg, p50, p95, p99, errPct, reqs, errs, "running");
                 }
@@ -114,8 +116,8 @@ public final class TelemetryCollector implements AutoCloseable {
                 double rps = secs > 0 ? reqs / secs : 0;
                 double avg = numDouble(ev.get("avgMs"), 0);
                 double p95 = numDouble(ev.get("p95Ms"), 0);
-                double p50 = numDouble(ev.get("p50Ms"), avg * 0.85);
-                double p99 = numDouble(ev.get("p99Ms"), p95 * 1.25);
+                Double p50 = measured(ev.get("p50Ms"));
+                Double p99 = measured(ev.get("p99Ms"));
                 double errPct = reqs > 0 ? (errs * 100.0) / reqs : 0.0;
                 updateLiveLoad(page, users, rps, avg, p50, p95, p99, errPct, reqs, errs, "level-complete");
                 recordLevelPoint(new LevelPoint(users, rps, p50, p95, p99, errPct));
@@ -136,26 +138,27 @@ public final class TelemetryCollector implements AutoCloseable {
         this.activeUsers = 0;
         this.liveRps = 0;
         this.liveAvgMs = 0;
-        this.liveP50Ms = 0;
+        this.liveP50Ms = null;
         this.liveP95Ms = 0;
-        this.liveP99Ms = 0;
+        this.liveP99Ms = null;
         this.liveErrorRatePct = 0;
         this.totalRequests = 0;
         this.totalErrors = 0;
         this.levelPoints.clear();
     }
 
-    public void updateLiveLoad(String endpoint, int users, double rps, double avgMs, double p50Ms,
-                               double p95Ms, double p99Ms, double errorRatePct,
+    /** {@code p50Ms} and {@code p99Ms}: null when not measured (shown as "-"). */
+    public void updateLiveLoad(String endpoint, int users, double rps, double avgMs, Double p50Ms,
+                               double p95Ms, Double p99Ms, double errorRatePct,
                                long requests, long errors, String phase) {
         this.loadRunning = !"idle".equals(phase) && !"done".equals(phase);
         if (endpoint != null && !endpoint.isBlank()) this.activeEndpoint = endpoint;
         this.activeUsers = Math.max(0, users);
         this.liveRps = Math.max(0, rps);
         this.liveAvgMs = Math.max(0, avgMs);
-        this.liveP50Ms = Math.max(0, p50Ms);
+        this.liveP50Ms = measured(p50Ms);
         this.liveP95Ms = Math.max(0, p95Ms);
-        this.liveP99Ms = Math.max(0, p99Ms);
+        this.liveP99Ms = measured(p99Ms);
         this.liveErrorRatePct = Math.max(0, Math.min(100.0, errorRatePct));
         this.totalRequests = Math.max(0, requests);
         this.totalErrors = Math.max(0, errors);
@@ -268,9 +271,9 @@ public final class TelemetryCollector implements AutoCloseable {
         load.put("users", activeUsers);
         load.put("rps", round1(liveRps));
         load.put("avgMs", round1(liveAvgMs));
-        load.put("p50Ms", round1(liveP50Ms));
+        load.put("p50Ms", liveP50Ms == null ? null : round1(liveP50Ms));
         load.put("p95Ms", round1(liveP95Ms));
-        load.put("p99Ms", round1(liveP99Ms));
+        load.put("p99Ms", liveP99Ms == null ? null : round1(liveP99Ms));
         load.put("errorRatePct", round2(liveErrorRatePct));
         load.put("requests", totalRequests);
         load.put("errors", totalErrors);
@@ -291,12 +294,14 @@ public final class TelemetryCollector implements AutoCloseable {
 
         // 1. Latency Percentiles
         boolean hasLoad = totalRequests > 0 || liveP95Ms > 0;
-        double tailRatio = (liveP50Ms > 0.5 && liveP99Ms > 0) ? round2(liveP99Ms / liveP50Ms) : 0.0;
+        Double p50 = liveP50Ms;
+        Double p99 = liveP99Ms;
+        Double tailRatio = (p50 != null && p99 != null && p50 > 0.5) ? round2(p99 / p50) : null;
         Map<String, Object> latency = new LinkedHashMap<>();
         latency.put("label", "Latency Percentiles");
         latency.put("formula", "Sorted response times -> p50 (median), p95 (95th pct vs target " + Math.round(targetP95Ms) + " ms), p99 (tail)");
         latency.put("value", hasLoad
-                ? "p50 " + round1(liveP50Ms) + " ms | p95 " + round1(liveP95Ms) + " ms | p99 " + round1(liveP99Ms) + " ms"
+                ? "p50 " + msOrDash(p50) + " | p95 " + round1(liveP95Ms) + " ms | p99 " + msOrDash(p99)
                 : "Awaiting load test");
         latency.put("tailRatio", tailRatio);
         latency.put("status", !hasLoad ? "idle" : liveP95Ms <= targetP95Ms ? "good" : "bad");
@@ -341,9 +346,10 @@ public final class TelemetryCollector implements AutoCloseable {
         triggers.add(rule("Target p95 Breach (>" + Math.round(targetP95Ms) + " ms)", hasLoad && liveP95Ms > targetP95Ms,
                 hasLoad ? round1(liveP95Ms) + " ms vs " + Math.round(targetP95Ms) + " ms" : "no samples",
                 !hasLoad ? "idle" : liveP95Ms > targetP95Ms ? "bad" : liveP95Ms > targetP95Ms * 0.85 ? "warn" : "good"));
-        triggers.add(rule("Queueing / Lock Contention (p99/p50 > 3x)", hasLoad && tailRatio > 3.0,
-                hasLoad ? tailRatio + "x tail ratio" : "no samples",
-                !hasLoad ? "idle" : tailRatio > 3.0 ? "warn" : "good"));
+        boolean tailHigh = tailRatio != null && tailRatio > 3.0;
+        triggers.add(rule("Queueing / Lock Contention (p99/p50 > 3x)", hasLoad && tailHigh,
+                !hasLoad ? "no samples" : tailRatio == null ? "p50/p99 not measured" : tailRatio + "x tail ratio",
+                !hasLoad || tailRatio == null ? "idle" : tailHigh ? "warn" : "good"));
         triggers.add(rule("Error Spike (>=1%)", hasLoad && liveErrorRatePct >= 1.0,
                 hasLoad ? round2(liveErrorRatePct) + "% errors" : "0.00%",
                 !hasLoad ? "idle" : liveErrorRatePct >= 1.0 ? "bad" : "good"));
@@ -458,6 +464,17 @@ public final class TelemetryCollector implements AutoCloseable {
 
     private static double numDouble(Object o, double fallback) {
         return o instanceof Number n ? n.doubleValue() : fallback;
+    }
+
+    /** A measured percentile, or null when there is none (missing, not a number, or negative). */
+    static Double measured(Object v) {
+        if (!(v instanceof Number n)) return null;
+        double d = n.doubleValue();
+        return Double.isNaN(d) || Double.isInfinite(d) || d < 0 ? null : d;
+    }
+
+    private static String msOrDash(Double ms) {
+        return ms == null ? "-" : round1(ms) + " ms";
     }
 
     private static double round1(double v) {
