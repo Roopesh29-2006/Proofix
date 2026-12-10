@@ -3,7 +3,7 @@
 // L1 code: added - 1 endpoints, 25 methods, 1 HANDLED_BY, 14 CALLS
 // L2 runtime: added - 105 runs from the map, 0 rate-test levels, 7 QUERIES to 4 tables (4 with a measured timesPerRequest), 0 CALLS_OUT; no devbuddy test report found; the code map shows no outside services
 // L3 findings: added - 2 findings, 155 FOUND from 105 traced runs
-// L4 proof: added - 6 proofs of 4 fixes, 2 FIXES (measured: the finding was gone in the after run), 24 BEFORE, 20 AFTER
+// L4 proof: added - 6 proofs of 4 fixes, 1 FIXES (verdict PROVEN or IMPROVED and the finding gone in the after run), 6 TRIED, 24 BEFORE, 20 AFTER
 CREATE (:Endpoint {id: 'POST /checkout', method: 'POST', path: '/checkout'});
 CREATE (:Method {id: 'com.quickcart.demo.Cart.getCustomer()', class: 'com.quickcart.demo.Cart', name: 'getCustomer'});
 CREATE (:Method {id: 'com.quickcart.demo.Cart.getId()', class: 'com.quickcart.demo.Cart', name: 'getId'});
@@ -435,7 +435,8 @@ MATCH (a:Proof {id: '20261128-140902-c3e6-proof-1'}), (b:Run {id: '20261128-1412
 MATCH (a:Proof {id: '20261128-140902-c3e6-proof-1'}), (b:Run {id: '20261128-141205-4928e2-users-025'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-140902-c3e6-proof-1'}), (b:Run {id: '20261128-141205-4928e2-users-050'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-140902-c3e6-proof-1'}), (b:Run {id: '20261128-141205-4928e2-users-100'}) CREATE (a)-[:AFTER]->(b);
-MATCH (a:Fix {id: 'fix/batch-cart-items'}), (b:Finding {id: 'MANY_DB_CALLS at com.quickcart.demo.CartItemRepository.findById(..)'}) CREATE (a)-[:FIXES]->(b);
+MATCH (a:Fix {id: 'fix/batch-cart-items'}), (b:Finding {id: 'MANY_DB_CALLS at com.quickcart.demo.CartItemRepository.findById(..)'}) CREATE (a)-[:TRIED]->(b);
+MATCH (a:Fix {id: 'fix/batch-cart-items'}), (b:Finding {id: 'POOL_WAIT'}) CREATE (a)-[:TRIED]->(b);
 CREATE (:Proof {id: '20261128-144900-9dfe-proof-1', verdict: 'PROVEN', date: '2026-11-28T09:23:45.670060800Z', endpoint: 'POST /checkout', users: 100, beforeP95: 1082.1, afterP95: 141.6, testsBeforePassed: 4, testsBeforeFailed: 0, testsAfterPassed: 4, testsAfterFailed: 0, answersSame: true});
 MATCH (a:Fix {id: 'fix/batch-cart-items'}), (b:Proof {id: '20261128-144900-9dfe-proof-1'}) CREATE (a)-[:PROVED_BY]->(b);
 MATCH (a:Proof {id: '20261128-144900-9dfe-proof-1'}), (b:Run {id: '20261128-144949-5ad7d1-users-010'}) CREATE (a)-[:BEFORE]->(b);
@@ -446,6 +447,7 @@ MATCH (a:Proof {id: '20261128-144900-9dfe-proof-1'}), (b:Run {id: '20261128-1452
 MATCH (a:Proof {id: '20261128-144900-9dfe-proof-1'}), (b:Run {id: '20261128-145202-303fbe-users-025'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-144900-9dfe-proof-1'}), (b:Run {id: '20261128-145202-303fbe-users-050'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-144900-9dfe-proof-1'}), (b:Run {id: '20261128-145202-303fbe-users-100'}) CREATE (a)-[:AFTER]->(b);
+MATCH (a:Fix {id: 'fix/batch-cart-items'}), (b:Finding {id: 'MANY_DB_CALLS at com.quickcart.demo.CartItemRepository.findById(..)'}) CREATE (a)-[:FIXES]->(b);
 CREATE (:Proof {id: '20261128-145449-a217-proof-1', verdict: 'IMPROVED', date: '2026-11-28T09:29:43.513333300Z', endpoint: 'POST /checkout', users: 100, beforeP95: 1126.2, afterP95: 601.1, testsBeforePassed: 4, testsBeforeFailed: 0, testsAfterPassed: 4, testsAfterFailed: 0, answersSame: true});
 CREATE (:Fix {id: 'fix/pool-only', branch: 'fix/pool-only'});
 MATCH (a:Fix {id: 'fix/pool-only'}), (b:Proof {id: '20261128-145449-a217-proof-1'}) CREATE (a)-[:PROVED_BY]->(b);
@@ -457,6 +459,8 @@ MATCH (a:Proof {id: '20261128-145449-a217-proof-1'}), (b:Run {id: '20261128-1457
 MATCH (a:Proof {id: '20261128-145449-a217-proof-1'}), (b:Run {id: '20261128-145758-2c4eac-users-025'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-145449-a217-proof-1'}), (b:Run {id: '20261128-145758-2c4eac-users-050'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-145449-a217-proof-1'}), (b:Run {id: '20261128-145758-2c4eac-users-100'}) CREATE (a)-[:AFTER]->(b);
+MATCH (a:Fix {id: 'fix/pool-only'}), (b:Finding {id: 'MANY_DB_CALLS at com.quickcart.demo.CartItemRepository.findById(..)'}) CREATE (a)-[:TRIED]->(b);
+MATCH (a:Fix {id: 'fix/pool-only'}), (b:Finding {id: 'POOL_WAIT'}) CREATE (a)-[:TRIED]->(b);
 CREATE (:Proof {id: '20261128-184752-97a0-proof-1', verdict: 'NO REAL CHANGE', date: '2026-11-28T13:38:14.238539400Z', endpoint: 'POST /checkout', users: 100, beforeP95: 2594.0, afterP95: 2417.7, testsBeforePassed: 4, testsBeforeFailed: 0, testsAfterPassed: 4, testsAfterFailed: 0, answersSame: true});
 CREATE (:Fix {id: 'feature/angiogram-map', branch: 'feature/angiogram-map'});
 MATCH (a:Fix {id: 'feature/angiogram-map'}), (b:Proof {id: '20261128-184752-97a0-proof-1'}) CREATE (a)-[:PROVED_BY]->(b);
@@ -468,7 +472,8 @@ MATCH (a:Proof {id: '20261128-184752-97a0-proof-1'}), (b:Run {id: '20261128-1905
 MATCH (a:Proof {id: '20261128-184752-97a0-proof-1'}), (b:Run {id: '20261128-190524-77cfe7-users-025'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-184752-97a0-proof-1'}), (b:Run {id: '20261128-190524-77cfe7-users-050'}) CREATE (a)-[:AFTER]->(b);
 MATCH (a:Proof {id: '20261128-184752-97a0-proof-1'}), (b:Run {id: '20261128-190524-77cfe7-users-100'}) CREATE (a)-[:AFTER]->(b);
-MATCH (a:Fix {id: 'feature/angiogram-map'}), (b:Finding {id: 'POOL_WAIT'}) CREATE (a)-[:FIXES]->(b);
+MATCH (a:Fix {id: 'feature/angiogram-map'}), (b:Finding {id: 'MANY_DB_CALLS at com.quickcart.demo.CartItemRepository.findById(..)'}) CREATE (a)-[:TRIED]->(b);
+MATCH (a:Fix {id: 'feature/angiogram-map'}), (b:Finding {id: 'POOL_WAIT'}) CREATE (a)-[:TRIED]->(b);
 CREATE (:Proof {id: '20261129-143930-1da0-proof-1', verdict: 'BROKE SOMETHING', date: '2026-11-29T09:52:01.288988700Z', endpoint: 'POST /checkout', testsBeforePassed: 4, testsBeforeFailed: 0, testsAfterPassed: 4, testsAfterFailed: 0});
 CREATE (:Fix {id: 'main', branch: 'main'});
 MATCH (a:Fix {id: 'main'}), (b:Proof {id: '20261129-143930-1da0-proof-1'}) CREATE (a)-[:PROVED_BY]->(b);

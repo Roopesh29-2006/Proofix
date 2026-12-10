@@ -19,8 +19,10 @@ import static com.proofix.agent.relate.Cypher.map;
  * {@code (:Fix {branch})-[:PROVED_BY]->(:Proof {verdict, date, endpoint, users, beforeP95, afterP95,
  * testsBeforePassed, testsBeforeFailed, testsAfterPassed, testsAfterFailed, answersSame})}, with
  * {@code (:Proof)-[:BEFORE]->(:Run)} and {@code -[:AFTER]->(:Run)} for the runs on the export, and
- * {@code (:Fix)-[:FIXES]->(:Finding)} only when it was measured: the finding was found in the
- * before run at the compared users and not in the traced after run at the same users. Only proofs
+ * {@code (:Fix)-[:FIXES]->(:Finding)} only when the proof agrees: its verdict is PROVEN or IMPROVED,
+ * and the finding was found in the before run at the compared users and not in the traced after
+ * run at the same users. Any other proof of a finding that was in the before run gives
+ * {@code (:Fix)-[:TRIED]->(:Finding)} (the verdict on the Proof says how it went). Only proofs
  * that reached a verdict count; a value the proof did not measure is left out.
  */
 public final class ProofLayer {
@@ -31,13 +33,15 @@ public final class ProofLayer {
     static final String TOOL = "prove_fix";
     private static final Pattern CHAT_ID = Pattern.compile("[0-9]{8}-[0-9]{6}-[0-9a-f]{4,8}");
 
-    public record Counts(int proofs, int fixes, int fixesEdges) {}
+    public record Counts(int proofs, int fixes, int fixesEdges, int triedEdges) {}
+
+    /** Verdicts that say the fix worked. */
+    static final Set<String> WORKED = Set.of(ProofVerdict.Kind.PROVEN.label, ProofVerdict.Kind.IMPROVED.label);
 
     /** The proofs in the chats under {@code chats} whose map file is named {@code mapName}. */
     public static Counts add(CypherScript s, Path chats, String mapName, FindingsLayer.Seen seen) throws IOException, ExportGuard.Refused {
         int proofs = 0;
-        int fixesEdges = 0;
-        if (chats == null || !Files.isDirectory(chats)) return new Counts(0, 0, 0);
+        if (chats == null || !Files.isDirectory(chats)) return new Counts(0, 0, 0, 0);
         List<Path> files;
         try (var l = Files.list(chats)) {
             files = l.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
@@ -89,16 +93,16 @@ public final class ProofLayer {
                 String after = runAt(r.get("afterLevels"), users);
                 Set<String> was = before == null ? null : seen.byRun().get(before);
                 Set<String> now = after == null ? null : seen.byRun().get(after);
-                if (was == null || now == null) continue;
+                if (was == null) continue;
+                boolean worked = WORKED.contains(verdict);
                 for (String finding : was) {
-                    if (now.contains(finding)) continue;
-                    int before0 = s.edges("FIXES");
-                    s.edge(FIX, ref, "FIXES", FindingsLayer.FINDING, finding, Map.of());
-                    fixesEdges += s.edges("FIXES") - before0;
+                    boolean gone = now != null && !now.contains(finding);
+                    String type = worked && gone ? "FIXES" : "TRIED";
+                    s.edge(FIX, ref, type, FindingsLayer.FINDING, finding, Map.of());
                 }
             }
         }
-        return new Counts(proofs, s.nodes(FIX), fixesEdges);
+        return new Counts(proofs, s.nodes(FIX), s.edges("FIXES"), s.edges("TRIED"));
     }
 
     /** The run id of the level at {@code users}, or null. */

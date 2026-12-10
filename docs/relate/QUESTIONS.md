@@ -12,7 +12,7 @@ devbuddy graph export --config devbuddy.yml --out myapp.rl [--graph <map.rl>] [-
 | L1 code | `(:Endpoint {method, path})-[:HANDLED_BY]->(:Method {class, name})`, `(:Method)-[:CALLS]->(:Method)` | the code map, scanned fresh from `target.appDir` |
 | L2 runtime | `(:Run {id, date, users, seconds})-[:TESTED {p95, errors}]->(:Endpoint)`; rate-test levels as `(:Run {id, date, perSecond, p50, p95, p99})`; `(:Method)-[:QUERIES {timesPerRequest}]->(:Table {name, source: 'code'})`; `(:Method)-[:CALLS_OUT]->(:OutsideService {name})` | runs on the saved map, `devbuddy test` reports, repository entities in the code |
 | L3 findings | `(:Run)-[:FOUND {measured numbers}]->(:Finding {kind, role, summary})-[:AT]->(:Method)` | DevBuddy's rules on each traced run |
-| L4 proof | `(:Fix {branch})-[:PROVED_BY]->(:Proof {verdict, users, beforeP95, afterP95, ...})`, `(:Proof)-[:BEFORE\|AFTER]->(:Run)`, `(:Fix)-[:FIXES]->(:Finding)` | `prove_fix` results in DevBuddy's saved chats for that map |
+| L4 proof | `(:Fix {branch})-[:PROVED_BY]->(:Proof {verdict, users, beforeP95, afterP95, ...})`, `(:Proof)-[:BEFORE\|AFTER]->(:Run)`, `(:Fix)-[:FIXES\|TRIED]->(:Finding)` | `prove_fix` results in DevBuddy's saved chats for that map |
 
 Every number is a measurement DevBuddy already had. A value that was not measured is left
 out (map runs have no p50; a method never traced has no `timesPerRequest`). Table names come
@@ -127,26 +127,29 @@ Changing `CartItemRepository` affects `POST /checkout`, through `findById` and `
 
 ## 5. Did the fix for `<finding>` work?
 
-`FIXES` exists only when it was measured: the finding was found in the proof's before run at the compared users and was not found in the traced after run at the same users. Each proof shows its verdict and measured before/after p95, so a fix that removed the finding but broke something is visible.
+`(:Fix)-[:FIXES]->(:Finding)` only when the proof agrees: its verdict is PROVEN or IMPROVED, and the finding was found in the proof's before run at the compared users and not in the traced after run at the same users. Any other proof of a branch whose before run had the finding gives `(:Fix)-[:TRIED]->(:Finding)`. Each row is one proof with its verdict and measured p95 before and after, next to the edges its branch has.
 
 ```cypher
-MATCH (fx:Fix)-[:FIXES]->(x:Finding {kind: $kind})
+MATCH (fx:Fix)-[rel:FIXES|TRIED]->(x:Finding {kind: $kind})
+WITH fx, collect(DISTINCT type(rel)) AS edges
 MATCH (fx)-[:PROVED_BY]->(p:Proof)
-RETURN fx.branch AS branch, p.verdict AS verdict, p.users AS users,
+RETURN fx.branch AS branch, edges, p.verdict AS verdict, p.users AS users,
        p.beforeP95 AS beforeP95Ms, p.afterP95 AS afterP95Ms,
        p.testsAfterFailed AS testsFailedAfter, p.answersSame AS answersSame, p.date AS date
-ORDER BY date
+ORDER BY branch, date
 ```
 
 QuickCart, with `--param kind=MANY_DB_CALLS`:
 
-| branch                 | verdict           | users | beforeP95Ms | afterP95Ms | testsFailedAfter | answersSame | date                             |
-|------------------------|-------------------|-------|-------------|------------|------------------|-------------|----------------------------------|
-| "fix/batch-cart-items" | "BROKE SOMETHING" | 100   | 915.6       | 144.9      | 0                | false       | "2026-11-28T08:43:49.139282600Z" |
-| "fix/batch-cart-items" | "PROVEN"          | 100   | 1082.1      | 141.6      | 0                | true        | "2026-11-28T09:23:45.670060800Z" |
-| "fix/batch-cart-items" | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
+| branch                  | edges              | verdict           | users | beforeP95Ms | afterP95Ms | testsFailedAfter | answersSame | date                             |
+|-------------------------|--------------------|-------------------|-------|-------------|------------|------------------|-------------|----------------------------------|
+| "feature/angiogram-map" | ["TRIED"]          | "NO REAL CHANGE"  | 100   | 2594.0      | 2417.7     | 0                | true        | "2026-11-28T13:38:14.238539400Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "BROKE SOMETHING" | 100   | 915.6       | 144.9      | 0                | false       | "2026-11-28T08:43:49.139282600Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 1082.1      | 141.6      | 0                | true        | "2026-11-28T09:23:45.670060800Z" |
+| "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
+| "fix/pool-only"         | ["TRIED"]          | "IMPROVED"        | 100   | 1126.2      | 601.1      | 0                | true        | "2026-11-28T09:29:43.513333300Z" |
 
-`fix/batch-cart-items` removed the N+1 in three proofs: p95 at 100 users went from 1,082 to 142 ms and from 2,027 to 299 ms (PROVEN, tests pass, same answers). The first attempt also removed it but was marked BROKE SOMETHING because the answers changed.
+Only `fix/batch-cart-items` FIXES the N+1: its PROVEN proofs took p95 at 100 users from 1,082 to 142 ms and from 2,027 to 299 ms with the same answers. Its first proof was BROKE SOMETHING (the answers changed), so that branch also has TRIED. `fix/pool-only` IMPROVED p95 but the N+1 was still there, so it only TRIED; `feature/angiogram-map` made NO REAL CHANGE.
 
 ## The same questions on another app
 

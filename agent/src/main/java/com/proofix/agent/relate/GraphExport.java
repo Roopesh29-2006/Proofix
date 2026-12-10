@@ -93,7 +93,7 @@ public final class GraphExport {
             ProofLayer.Counts p = ProofLayer.add(s, in.chats(), in.mapName(), seen);
             if (p.proofs() > 0) {
                 layers.add(new Layer("L4 proof", true, p.proofs() + " proofs of " + p.fixes() + " fixes, " + p.fixesEdges()
-                        + " FIXES (measured: the finding was gone in the after run), " + s.edges("BEFORE") + " BEFORE, "
+                        + " FIXES (verdict PROVEN or IMPROVED and the finding gone in the after run), " + p.triedEdges() + " TRIED, " + s.edges("BEFORE") + " BEFORE, "
                         + s.edges("AFTER") + " AFTER"));
             } else {
                 layers.add(new Layer("L4 proof", false, "no prove_fix result with a verdict in the chats of this map"));

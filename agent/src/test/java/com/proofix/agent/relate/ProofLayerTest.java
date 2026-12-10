@@ -82,6 +82,39 @@ class ProofLayerTest {
         assertTrue(text.contains("(a:Fix {id: 'fix/one-query'}), (b:Finding {id: '" + MANY + "'}) CREATE (a)-[:FIXES]->(b);"), text);
         assertTrue(text.contains("(b:Finding {id: 'POOL_WAIT'}) CREATE (a)-[:FIXES]->(b);"), "the pool wait was gone too");
         assertEquals(2, c.fixesEdges());
+        assertEquals(0, c.triedEdges());
+        assertFalse(text.contains("TRIED"));
+    }
+
+    @Test
+    void aNoRealChangeProofGivesTriedNotFixes() throws Exception {
+        Path map = TestMap.write(tmp.resolve("map.rl"));
+        TestMap.addRun(map, TestMap.nightRun(BEFORE, 10, 110, 210));
+        TestMap.addRun(map, fixedRun(AFTER));
+        Path chats = tmp.resolve("chats");
+        chat(chats, "20261129-163643-9b41", "map.rl", proof(AFTER, "NO REAL CHANGE"));
+        CypherScript s = exportWith(map);
+
+        ProofLayer.Counts c = ProofLayer.add(s, chats, "map.rl", seen);
+        String text = s.text(List.of());
+        assertEquals(0, c.fixesEdges(), "the finding was gone, but the proof says the fix did not work");
+        assertFalse(text.contains("FIXES"), text);
+        assertEquals(2, c.triedEdges());
+        assertTrue(text.contains("(a:Fix {id: 'fix/one-query'}), (b:Finding {id: '" + MANY + "'}) CREATE (a)-[:TRIED]->(b);"), text);
+        assertTrue(text.contains("verdict: 'NO REAL CHANGE'"), text);
+    }
+
+    @Test
+    void aProvenFixWhoseFindingIsStillThereOnlyTried() throws Exception {
+        Path map = TestMap.write(tmp.resolve("map.rl"));
+        TestMap.addRun(map, TestMap.nightRun(BEFORE, 10, 110, 210));
+        TestMap.addRun(map, TestMap.nightRun(AFTER, 10, 100, 190));
+        Path chats = tmp.resolve("chats");
+        chat(chats, "20261129-163643-9b41", "map.rl", proof(AFTER, "PROVEN"));
+        CypherScript s = exportWith(map);
+        ProofLayer.Counts c = ProofLayer.add(s, chats, "map.rl", seen);
+        assertEquals(0, c.fixesEdges());
+        assertEquals(2, c.triedEdges());
     }
 
     @Test
@@ -97,6 +130,8 @@ class ProofLayerTest {
         assertEquals(1, c.proofs());
         assertEquals(0, c.fixesEdges());
         assertFalse(text.contains("FIXES"), text);
+        assertEquals(2, c.triedEdges(), "both findings were in the before run: the branch tried them");
+        assertTrue(text.contains("(b:Finding {id: '" + MANY + "'}) CREATE (a)-[:TRIED]->(b);"), text);
         assertFalse(text.contains("[:AFTER]"), "the after run is not on the export");
         assertTrue(text.contains("[:BEFORE]"));
     }
