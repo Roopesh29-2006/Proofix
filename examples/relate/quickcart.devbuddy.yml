@@ -1,0 +1,40 @@
+# QuickCart config for the Relate example: devbuddy graph export --config examples/relate/quickcart.devbuddy.yml
+target:
+  mode: local
+  appDir: '../../demo/quickcart-demo'
+  port: 8080
+start:
+  build: 'mvnw.cmd -q -DskipTests package'
+  jar: 'target/*.jar'
+  javaArgs: ''
+  appArgs: ''
+  passEnv: []
+  jfr: true
+  tracing: true
+  exposeMetrics: false
+ready:
+  healthUrl: '/'
+  timeoutSeconds: 180
+test:
+  command: 'mvnw.cmd test'
+  timeoutSeconds: 600
+load:
+  targetUsers: 100
+  secondsBetweenClicks: 10
+  targetP95Ms: 1000
+  startRate: 25
+  secondsPerLevel: 30
+  maxRequestsPerSecond: 2000
+  maxSecondsPerLevel: 120
+  maxTotalMinutes: 15
+  stopErrorRate: 0.2
+  stopErrorSeconds: 5
+auth:
+  type: none
+pages:
+  include: []
+  exclude: []
+  allowWrite: []
+  discoverIds: true
+  samples: {}
+  bodies: {}
