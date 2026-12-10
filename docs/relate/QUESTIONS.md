@@ -149,6 +149,8 @@ QuickCart, with `--param kind=MANY_DB_CALLS`:
 | "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
 | "fix/pool-only"         | ["TRIED"]          | "IMPROVED"        | 100   | 1126.2      | 601.1      | 0                | true        | "2026-11-28T09:29:43.513333300Z" |
 
+FIXES and TRIED belong to the branch, not to one proof; each row is one proof of that branch. The BROKE SOMETHING row is an earlier version of `fix/batch-cart-items` that was faster but changed the answers (answersSame false); DevBuddy rejected it, and only the later version was PROVEN.
+
 Only `fix/batch-cart-items` FIXES the N+1: its PROVEN proofs took p95 at 100 users from 1,082 to 142 ms and from 2,027 to 299 ms with the same answers. Its first proof was BROKE SOMETHING (the answers changed), so that branch also has TRIED. `fix/pool-only` IMPROVED p95 but the N+1 was still there, so it only TRIED; `feature/angiogram-map` made NO REAL CHANGE.
 
 ## The same questions on another app

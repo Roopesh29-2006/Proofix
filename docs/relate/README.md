@@ -46,6 +46,8 @@ Question 5, expected output:
 | "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
 | "fix/pool-only"         | ["TRIED"]          | "IMPROVED"        | 100   | 1126.2      | 601.1      | 0                | true        | "2026-11-28T09:29:43.513333300Z" |
 
+FIXES and TRIED belong to the branch, not to one proof; each row is one proof of that branch. The BROKE SOMETHING row is an earlier version of `fix/batch-cart-items` that was faster but changed the answers (answersSame false); DevBuddy rejected it, and only the later version was PROVEN.
+
 Only `fix/batch-cart-items` FIXES the N+1 (verdict PROVEN, finding gone in the after run). The
 other branches only TRIED: `fix/pool-only` made p95 better but the N+1 was still there.
 

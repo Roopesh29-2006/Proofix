@@ -2,7 +2,7 @@ DevBuddy
 
 An AI agent that finds out why a web app slows down under traffic, tests its own guesses, and proves the fix, all on the developer's own machine, before release.
 
-Demo video (3 min): <YouTube link> Live replay of a real run: <replay link> Built for Build 2036 (TiE Global Summit) · Track: Applied AI & Agentic Intelligence
+Relate by Neo4j hackathon demo (2 min): VIDEO_LINK
 
 ## Relate by Neo4j
 
@@ -40,6 +40,8 @@ Question 5, "did the fix for MANY_DB_CALLS work?":
 | "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 1082.1      | 141.6      | 0                | true        | "2026-11-28T09:23:45.670060800Z" |
 | "fix/batch-cart-items"  | ["FIXES", "TRIED"] | "PROVEN"          | 100   | 2026.6      | 299.0      | 0                | true        | "2026-11-29T11:25:05.611899300Z" |
 | "fix/pool-only"         | ["TRIED"]          | "IMPROVED"        | 100   | 1126.2      | 601.1      | 0                | true        | "2026-11-28T09:29:43.513333300Z" |
+
+FIXES and TRIED belong to the branch, not to one proof; each row is one proof of that branch. The BROKE SOMETHING row is an earlier version of `fix/batch-cart-items` that was faster but changed the answers (answersSame false); DevBuddy rejected it, and only the later version was PROVEN.
 
 Agent access over MCP, read-only (only `read_cypher` and `get_schema` are offered), for example in Claude Code:
 
