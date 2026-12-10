@@ -654,7 +654,7 @@ public final class UiWorkbench implements AutoCloseable {
         String lang = a != null && a.primaryLanguage() != null ? a.primaryLanguage().toLowerCase() : "generic";
         double osCpu = currentOsCpuPct();
         StringBuilder sb = new StringBuilder();
-        sb.append("Analysis for ").append(repoLabel).append(" (host OS CPU ").append(Math.round(osCpu)).append("%):\n");
+        sb.append("Analysis for ").append(repoLabel).append(" (whole machine CPU ").append(Math.round(osCpu)).append("%):\n");
 
         List<Map<String, Object>> sweep = latestSweepRows;
         if (!sweep.isEmpty()) {
@@ -701,7 +701,7 @@ public final class UiWorkbench implements AutoCloseable {
 
         sb.append("- Recommended improvements:\n");
         if (lang.contains("python")) {
-            sb.append("  1. Scale workers: run uvicorn with multiple workers (e.g. --workers 4) if single-worker saturation keeps OS CPU low while p95 spikes.\n");
+            sb.append("  1. Scale workers: run uvicorn with multiple workers (e.g. --workers 4) if single-worker saturation keeps whole machine CPU low while p95 spikes.\n");
             sb.append("  2. Avoid blocking the async event loop: move synchronous DB/HTTP/file calls in FastAPI routes to async drivers or asyncio.to_thread().\n");
             sb.append("  3. Cache or lightweight-ping health/metadata routes (e.g. /v1/health, /api/modules) instead of running heavy DB/LLM probes per request.\n");
             sb.append("  4. Reuse persistent HTTP/DB connection pools at app startup (lifespan) rather than opening new connections per request.\n");
@@ -817,7 +817,7 @@ public final class UiWorkbench implements AutoCloseable {
 
         double osCpu = currentOsCpuPct();
         String cpuBand = osCpu >= 85.0 ? "bad" : (osCpu >= 65.0 ? "warn" : "neutral");
-        nodes.add(flowNode("host", "OS CPU " + Math.round(osCpu) + "%", "Host CPU utilization",
+        nodes.add(flowNode("host", "Whole machine CPU " + Math.round(osCpu) + "%", "Whole machine CPU (all processes, not only the app)",
                 "host", 3, Math.min(1.0, Math.max(0.0, osCpu / 100.0)), cpuBand));
         if (hostSources.isEmpty()) {
             edges.add(flowEdge("app", "host", 2.0, 1.0, 0.5, false));
@@ -1180,7 +1180,7 @@ public final class UiWorkbench implements AutoCloseable {
             epNode.put("status", p95Ms > targetMs ? "DEGRADED" : "PASS");
         }
         nodes.add(epNode);
-        nodes.add(flowNode("host", "OS CPU " + Math.round(osCpu) + "%", "Host CPU utilization",
+        nodes.add(flowNode("host", "Whole machine CPU " + Math.round(osCpu) + "%", "Whole machine CPU (all processes, not only the app)",
                 "host", 3, Math.min(1.0, Math.max(0.0, osCpu / 100.0)), cpuBand));
 
         double rate = Math.max(1.0, rps);

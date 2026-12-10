@@ -1,5 +1,5 @@
 // DevBuddy Live Telemetry & "What DevBuddy Calculates" Dashboard.
-// Streams 1-second OS/Process CPU, RAM, JVM Heap, Threads, Live RPS, p50/p95/p99, Error Rate,
+// Streams 1-second whole machine CPU and DevBuddy CPU (never the app's own CPU), RAM, JVM Heap, Threads, Live RPS, p50/p95/p99, Error Rate,
 // and transparent calculation breakdowns via SSE (/telemetry), rendered as pure offline SVG charts.
 "use strict";
 
@@ -117,7 +117,7 @@ const DBTelemetry = (() => {
       const lx = x(offset + points.length - 1);
       svg.appendChild(svgNode("circle", { cx: lx, cy: y((last.system && last.system.systemCpuPct) || 0), r: 3.5, fill: accent }));
     }
-    svg.appendChild(svgNode("text", { x: PAD.l, y: H - 6, class: "chart-label", fill: text2 }, "Blue: OS CPU | Dashed: Process CPU | Green: RAM | Red: 85% limit"));
+    svg.appendChild(svgNode("text", { x: PAD.l, y: H - 6, class: "chart-label", fill: text2 }, "Blue: Whole machine CPU | Dashed: DevBuddy CPU | Green: RAM | Red: 85% limit"));
     box.appendChild(svg);
   }
 

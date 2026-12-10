@@ -229,7 +229,9 @@ public final class TelemetryCollector implements AutoCloseable {
         long sysTotalMb = 0;
         long sysFreeMb = 0;
         if (osBean instanceof com.sun.management.OperatingSystemMXBean sunOs) {
+            // "Whole machine CPU": every process on this computer, not only the app under test.
             double sc = sunOs.getCpuLoad();
+            // "DevBuddy CPU": this JVM (DevBuddy itself), NOT the app under test, which is another process.
             double pc = sunOs.getProcessCpuLoad();
             if (sc >= 0) systemCpuPct = round1(sc * 100.0);
             if (pc >= 0) processCpuPct = round1(pc * 100.0);
@@ -342,7 +344,7 @@ public final class TelemetryCollector implements AutoCloseable {
         // 6. Bottleneck Rule Triggers
         List<Map<String, Object>> triggers = new ArrayList<>();
         triggers.add(rule("CPU Saturation (>85%)", systemCpuPct > 85.0,
-                systemCpuPct + "% OS CPU", systemCpuPct > 85.0 ? "bad" : systemCpuPct > 70.0 ? "warn" : "good"));
+                systemCpuPct + "% whole machine CPU", systemCpuPct > 85.0 ? "bad" : systemCpuPct > 70.0 ? "warn" : "good"));
         triggers.add(rule("Target p95 Breach (>" + Math.round(targetP95Ms) + " ms)", hasLoad && liveP95Ms > targetP95Ms,
                 hasLoad ? round1(liveP95Ms) + " ms vs " + Math.round(targetP95Ms) + " ms" : "no samples",
                 !hasLoad ? "idle" : liveP95Ms > targetP95Ms ? "bad" : liveP95Ms > targetP95Ms * 0.85 ? "warn" : "good"));
