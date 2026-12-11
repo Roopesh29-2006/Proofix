@@ -9,9 +9,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -77,5 +82,30 @@ class GraphViewTest {
         }
         // Relate cuts an answer at 100 rows unless told not to: every run in the store must be here.
         assertEquals(105, data.get("2-runs").get("rows").size());
+    }
+
+    @Test
+    void thePageNeedsNoNetwork() throws Exception {
+        String page = text(VIEW.resolve("index.html"));
+        for (String file : List.of("index.html", "data.js", "data.json")) {
+            String lower = text(VIEW.resolve(file)).toLowerCase(Locale.ROOT);
+            for (String network : List.of("http:", "https:", "ws:", "wss:", "src=\"//", "href=", "url(", "@import",
+                    "fetch(", "xmlhttprequest", "websocket", "eventsource", "sendbeacon", "import(", "localhost")) {
+                assertFalse(lower.contains(network), file + " contains " + network);
+            }
+        }
+        assertEquals(List.of("src=\"data.js\""), Pattern.compile("\\bsrc=\"[^\"]*\"").matcher(page).results().map(MatchResult::group).toList());
+    }
+
+    @Test
+    void thePagesGoalIsTheConfigsAndItSaysWhatTheDotsAre() throws Exception {
+        String page = text(VIEW.resolve("index.html"));
+        Matcher goal = Pattern.compile("targetP95Ms: (\\d+)").matcher(RelateDocsTest.read("examples/relate/quickcart.devbuddy.yml"));
+        assertTrue(goal.find());
+        assertTrue(page.contains("const GOAL_MS = " + goal.group(1) + ";"));
+        assertTrue(page.contains("Data: Relate store quickcart.rl, queried with Cypher"));
+        // No run in the store has a request rate, so the page must not claim the dots show one.
+        assertTrue(page.contains("Dots are an animation, not real requests"));
+        assertTrue(page.contains("Requests per second is not stored"));
     }
 }

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page needs no network, and the browser is told to refuse any. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'">
+<title>DevBuddy Graph View: QuickCart</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f5f5f3; --surface: #ffffff; --ink: #191919; --ink2: #5c5c5c; --line: #d9d9d6; --soft: #f0f0ee;
+    --arrow: #b9bec6; --accent: #1f6cc4;
+    --good: #0aac23; --good-bg: #e3f6e6; --warn: #fbb315; --warn-bg: #fff3d6; --bad: #dc3c3d; --bad-bg: #fde7e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #111111; --surface: #191919; --ink: #efefef; --ink2: #a8a8a8; --line: #383838; --soft: #262626;
+      --arrow: #5a6069;
+      --good-bg: #12331a; --warn-bg: #3b2f10; --bad-bg: #401c1d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 0 0 8px; }
+  h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--ink2); font-size: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-top: 18px; min-width: 0; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+  button { font: inherit; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #now { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; }
+  #now b { font-size: 20px; }
+  .state::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; background: var(--state); }
+  .good { --state: var(--good); --state-bg: var(--good-bg); }
+  .warn { --state: var(--warn); --state-bg: var(--warn-bg); }
+  .bad { --state: var(--bad); --state-bg: var(--bad-bg); }
+  #story { min-height: 52px; margin-top: 8px; }
+  #banner { border-left: 5px solid var(--accent); background: var(--soft); padding: 8px 14px; margin: 0 0 12px; border-radius: 4px; }
+  #banner[hidden] { display: none; }
+
+  .scroll { overflow-x: auto; }
+  #picture { display: block; width: 100%; min-width: 900px; height: auto; }
+  #picture text { fill: var(--ink); font-size: 15px; }
+  #picture .small { fill: var(--ink2); font-size: 12.5px; }
+  #picture .name { font-weight: 600; }
+  #picture .count { font-weight: 600; font-size: 14px; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+  .box { cursor: pointer; }
+  .box rect.frame { fill: var(--surface); stroke: var(--arrow); stroke-width: 1.5; }
+  .box.coloured rect.frame { fill: var(--state-bg); stroke: var(--state); stroke-width: 3; }
+  .box rect.ring { fill: none; stroke: transparent; stroke-width: 2.5; }
+  .box.chosen rect.ring { stroke: var(--accent); }
+  .box:focus-visible { outline: none; }
+  .box:focus-visible rect.ring { stroke: var(--accent); stroke-width: 4; }
+  .badge rect { fill: #c22f30; }
+  #picture .badge text { fill: #ffffff; font-size: 13px; font-weight: 600; }
+  .arrow path { fill: none; stroke: var(--arrow); }
+  .arrow polygon { fill: var(--arrow); }
+  .arrow.unknown path { stroke-dasharray: 5 6; }
+  .dot { fill: var(--state); stroke: var(--surface); stroke-width: 2; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; margin: 10px 0 6px; padding: 0; font-size: 14px; color: var(--ink2); }
+  .dotsline { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 14px; }
+
+  #strip { display: block; height: 84px; width: calc(100% - 16px); margin: 10px 8px 0; overflow: visible; }
+  #strip rect { fill: var(--state); opacity: .45; }
+  #strip rect.on { opacity: 1; }
+  #strip line { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+  #slider { display: block; width: 100%; margin: 4px 0 0; height: 24px; accent-color: var(--accent); }
+  #groups { position: relative; height: 24px; margin: 0 8px; font-size: 13px; color: var(--ink2); }
+  #groups span { position: absolute; border-left: 1px solid var(--line); padding-left: 5px; white-space: nowrap; }
+  #groups span.last { transform: translateX(-100%); border-left: 0; border-right: 1px solid var(--line); padding: 0 5px 0 0; }
+  @media (max-width: 600px) { #groups span.last { display: none; } }
+
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0 12px; }
+  td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere; }
+  td:first-child { width: 42%; }
+  td:last-child { font-weight: 600; text-align: right; padding-right: 0; }
+  pre { background: var(--soft); border-radius: 6px; padding: 10px 12px; overflow-x: auto; font: 12.5px/1.5 Consolas, Menlo, monospace; margin: 4px 0 12px; }
+
+  .proof { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
+  .proof.proven { border-left: 5px solid var(--good); }
+  .proof.grey { background: var(--soft); color: var(--ink2); }
+  .proof .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+  .proof .times { font-size: 19px; font-weight: 600; margin: 4px 0; }
+  .proof.grey .times { font-size: 16px; }
+  .verdict { font-size: 13px; font-weight: 700; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Why is checkout slow, and did the fix work?</h1>
+    <p>DevBuddy load-tests a web app, finds what makes it slow, and proves whether a fix really helped.</p>
+    <p class="muted">Data: Relate store quickcart.rl, queried with Cypher</p>
+  </header>
+
+  <section class="card" id="top" aria-label="The measured run">
+    <div id="banner" role="status" hidden></div>
+    <div id="now"></div>
+    <p id="story"></p>
+    <div class="scroll"><svg id="picture" viewBox="0 0 1230 440" role="group" aria-label="From the endpoint, through the code, to the database tables"></svg></div>
+    <ul class="legend">
+      <li class="state good">under 70% of the goal</li>
+      <li class="state warn">70 to 100% of the goal</li>
+      <li class="state bad">over the goal</li>
+      <li>Thicker arrow = more database calls per request</li>
+      <li>Thin arrow with no number = the code makes this call; how often is not stored</li>
+    </ul>
+    <p class="muted">The colour is the time of the whole request, so only the endpoint and the dots have it: the store has no time per method or table.
+      The goal, <span id="goal"></span>, comes from the QuickCart test settings, not from the store.</p>
+    <div class="dotsline"><button id="pause" type="button">Pause dots</button>
+      <span id="dots-note">Dots are an animation, not real requests: the higher the measured p95, the slower they move. Requests per second is not stored for these runs.</span></div>
+  </section>
+
+  <section class="card" aria-label="Choose a run">
+    <h2><label for="slider">Slide through the <span id="run-count"></span> measured runs</label></h2>
+    <p class="muted">Sorted by number of users, then by date. Each bar is one run; its height is the p95 time. The dashed line is the goal.</p>
+    <svg id="strip" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <input id="slider" type="range" min="0" step="1">
+    <div id="groups" aria-hidden="true"></div>
+  </section>
+
+  <div class="columns">
+    <section class="card">
+      <h2>Before / after the fix</h2>
+      <p class="muted">DevBuddy runs the app's tests and the same load before and after each fix. Only the verdict PROVEN counts. Press play to see both runs in the picture.</p>
+      <div id="proofs"></div>
+    </section>
+    <section class="card">
+      <h2>The box you clicked</h2>
+      <div id="details"></div>
+    </section>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script>
+'use strict';
+// Every measured number on this page is read from data.js (the same JSON as data.json).
+// The goal is the one exception: it is targetP95Ms in quickcart.devbuddy.yml.
+const GOAL_MS = 1000;
+const PLAY_MS = 6000;
+
+const byId = id => document.getElementById(id);
+const data = window.GRAPH_VIEW_DATA;
+if (!data) {
+  byId('top').textContent = 'data.js is missing. Keep it in the same folder as this page, or build it again with build-data.ps1 or build-data.sh.';
+  throw new Error('data.js is missing');
+}
+const paths = data['1-path'].rows, runs = data['2-runs'].rows, findings = data['3-findings'].rows, proofs = data['4-proofs'].rows;
+
+const KIND_NAMES = { MANY_DB_CALLS: 'Too many database calls', POOL_WAIT: 'Waiting for a database connection' };
+const kindName = k => KIND_NAMES[k] || k;
+const num = (n, digits = 0) => n.toLocaleString('en-US', { maximumFractionDigits: digits });
+const ms = n => num(n, 1) + ' ms';
+const when = iso => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+const state = p95 => p95 > GOAL_MS ? 'bad' : p95 >= GOAL_MS * 0.7 ? 'warn' : 'good';
+const STATE_WORDS = { good: 'well inside the goal', warn: 'close to the goal', bad: 'over the goal' };
+const shortClass = m => m.class.split('.').pop();
+const lastMethod = path => path.methods[path.methods.length - 1];
+
+function fill(node, attrs, children) {
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v); else node.setAttribute(k, v);
+  }
+  node.append(...children.filter(c => c != null));
+  return node;
+}
+const picture = byId('picture'), strip = byId('strip');
+const el = (tag, attrs, ...children) => fill(document.createElement(tag), attrs, children);
+const svg = (tag, attrs, ...children) => fill(document.createElementNS(picture.namespaceURI, tag), attrs, children);
+
+// ---- What was found, per run ----
+const foundIn = new Map(runs.map(r => [r.run, findings.filter(f => f.run === r.run)]));
+const everFlagged = new Set(findings.map(f => f.atMethod).filter(Boolean));
+
+// ---- The boxes: endpoint, then the methods on a path to a table, then the tables ----
+const BOX_H = 66, WIDTH = { endpoint: 170, method: 195, table: 150 };
+const boxes = new Map(), arrows = new Map();
+const deepest = Math.max(...paths.map(p => p.methods.length));
+function addBox(id, box) { if (!boxes.has(id)) boxes.set(id, { id, ...box }); }
+function addArrow(from, to, query) { arrows.set(from + ' > ' + to, { from, to, query }); }
+paths.forEach(p => {
+  addBox(p.endpoint, { kind: 'endpoint', col: 0, label: 'Endpoint', name: p.endpoint });
+  let previous = p.endpoint;
+  p.methods.forEach((m, i) => {
+    const col = m === lastMethod(p) ? deepest : i + 1;
+    addBox(m.id, { kind: 'method', col, label: shortClass(m), name: m.name + '()', method: m });
+    addArrow(previous, m.id);
+    previous = m.id;
+  });
+  addBox('table ' + p.tbl, { kind: 'table', col: deepest + 1, label: 'Database table', name: p.tbl });
+  addArrow(previous, 'table ' + p.tbl, p);
+});
+// The last methods are spread top to bottom; every other box sits at the middle of what it connects to.
+const inCol = c => [...boxes.values()].filter(b => b.col === c);
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+const middle = (b, mine, other) => mean([...arrows.values()].filter(a => a[mine] === b.id).map(a => boxes.get(a[other]).y));
+inCol(deepest).forEach((b, i, all) => { b.y = 70 + i * (325 / Math.max(1, all.length - 1)); });
+inCol(deepest + 1).forEach(b => { b.y = middle(b, 'to', 'from'); });
+for (let c = deepest - 1; c >= 0; c--) inCol(c).forEach(b => { b.y = middle(b, 'from', 'to'); });
+const firstX = 12, tableX = 1230 - 12 - WIDTH.table;
+const methodX = firstX + WIDTH.endpoint + 50, lastMethodX = tableX - 170 - WIDTH.method;
+boxes.forEach(b => {
+  b.w = WIDTH[b.kind];
+  b.x = b.kind === 'endpoint' ? firstX : b.kind === 'table' ? tableX
+    : methodX + (b.col - 1) * (lastMethodX - methodX) / Math.max(1, deepest - 1);
+});
+
+// ---- Drawing the chosen run ----
+let current = 0, chosen = paths[0].endpoint, player = null;
+const most = Math.max(...paths.map(p => p.timesPerRequest || 0));
+const thickness = times => 2 + 14 * (times - 1) / Math.max(1, most - 1);
+
+/** How often the method calls its table in this run: the run's own count, else the stored one, else unknown. */
+function callCount(path, run) {
+  const id = lastMethod(path).id;
+  const own = foundIn.get(run.run).find(f => f.atMethod === id && f.stepCallsPerRequest != null);
+  if (own) return own.stepCallsPerRequest;
+  // The stored count is from the latest run that measured the method. Where the method was a problem
+  // in other runs but not in this one, that count would be wrong here.
+  return everFlagged.has(id) ? null : path.timesPerRequest;
+}
+
+function drawPicture() {
+  const run = runs[current], found = foundIn.get(run.run);
+  const focused = document.activeElement && document.activeElement.getAttribute('data-box');
+  const lines = svg('g', {}), dots = svg('g', { id: 'dots' }), labels = svg('g', {}), cards = svg('g', {});
+  picture.setAttribute('class', state(run.p95Ms));
+  picture.replaceChildren(lines, dots, labels, cards);
+
+  const unknown = new Set(paths.filter(p => callCount(p, run) == null).map(p => lastMethod(p).id));
+  arrows.forEach(a => {
+    const from = boxes.get(a.from), to = boxes.get(a.to);
+    const times = a.query ? callCount(a.query, run) : null;
+    const dashed = unknown.has(a.from) || unknown.has(a.to);
+    const w = times != null ? thickness(times) : 1.5, head = Math.max(9, w * 1.1);
+    const x1 = from.x + from.w, x2 = to.x - 3, mid = (x1 + x2) / 2;
+    // Arrows into one table arrive one below the other.
+    const into = a.query ? [...arrows.values()].filter(o => o.to === a.to) : [a];
+    const y1 = from.y, y2 = to.y + (into.indexOf(a) - (into.length - 1) / 2) * 24;
+    const line = svg('path', { d: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2 - head},${y2}`, 'stroke-width': w });
+    lines.append(svg('g', { class: dashed ? 'arrow unknown' : 'arrow' }, line,
+      svg('polygon', { points: `${x2},${y2} ${x2 - head},${y2 - head * 0.7} ${x2 - head},${y2 + head * 0.7}` })));
+    if (a.query) {
+      // Beside the method's end of the arrow, on the side the arrow bends away from.
+      labels.append(svg('text', { class: 'count', x: x1 + 14, y: y2 < y1 ? y1 + w / 2 + 19 : y1 - w / 2 - 8 },
+        times != null ? num(times, 1) + '× per request' : 'no count in this run'));
+    }
+    if (!dashed) {
+      for (const start of [0, 0.5]) {
+        const dot = svg('circle', { class: 'dot', r: 6 });
+        dot.track = { line, length: line.getTotalLength(), start };
+        dots.append(dot);
+      }
+    }
+  });
+
+  boxes.forEach(b => {
+    const top = b.y - BOX_H / 2, coloured = b.kind === 'endpoint';
+    const card = svg('g', {
+      class: 'box' + (coloured ? ' coloured' : '') + (b.id === chosen ? ' chosen' : ''), 'data-box': b.id,
+      tabindex: 0, role: 'button', 'aria-label': `${b.label} ${b.name}: show details`,
+      onclick: () => choose(b.id),
+      onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(b.id); } },
+    },
+    svg('rect', { class: 'ring', x: b.x - 5, y: top - 5, width: b.w + 10, height: BOX_H + 10, rx: 11 }),
+    svg('rect', { class: 'frame', x: b.x, y: top, width: b.w, height: BOX_H, rx: 8 }),
+    svg('text', { class: 'small', x: b.x + 12, y: top + (coloured ? 20 : 27) }, b.label),
+    svg('text', { class: 'name', x: b.x + 12, y: top + (coloured ? 39 : 48) }, b.name),
+    coloured ? svg('text', { class: 'small', x: b.x + 12, y: top + 57 }, `p95 ${ms(run.p95Ms)}`) : null);
+    found.filter(f => f.atMethod === b.id).forEach(f => {
+      card.append(svg('g', { class: 'badge' },
+        svg('rect', { x: b.x - 5, y: top - 30, width: b.w + 10, height: 24, rx: 12 }),
+        svg('text', { x: b.x + b.w / 2, y: top - 13.5, 'text-anchor': 'middle' }, '⚠ ' + kindName(f.kind))));
+    });
+    cards.append(card);
+    if (b.id === focused) card.focus();
+  });
+  placeDots();
+}
+
+function drawWords() {
+  const run = runs[current], found = foundIn.get(run.run), s = state(run.p95Ms);
+  byId('now').replaceChildren(
+    el('b', {}, num(run.users) + ' users'),
+    el('span', { class: 'state ' + s }, el('b', {}, ms(run.p95Ms)), ' ' + STATE_WORDS[s]),
+    el('span', { class: 'muted' }, `p95: 95 of 100 requests were at least this fast. Failed requests: ${num(run.errors)}. ${when(run.date)}`));
+  const story = found.map(f => {
+    let text = f.summary;
+    if (f.stepCallsPerRequest != null) text += ` (${num(f.stepCallsPerRequest, 1)} calls per request from one method)`;
+    if (f.selfShare != null) text += ` (${num(f.selfShare * 100, 1)}% of the request's time)`;
+    return text + (f.atMethod ? '.' : '; this belongs to the whole run, not to one box.');
+  });
+  if (!found.some(f => f.atMethod)) {
+    story.push('No method was flagged in this run. The dashed arrows are a call in the scanned code that has no count for this run.');
+  }
+  byId('story').replaceChildren(el('strong', {}, found.length ? 'DevBuddy found: ' : 'DevBuddy found no problem. '), story.join(' '));
+  byId('slider').setAttribute('aria-valuetext', `${run.users} users, p95 ${ms(run.p95Ms)}, ${when(run.date)}`);
+  strip.querySelectorAll('rect').forEach((bar, i) => bar.classList.toggle('on', i === current));
+}
+
+function show(index) {
+  current = index;
+  byId('slider').value = index;
+  drawPicture();
+  drawWords();
+  drawDetails();
+}
+function choose(id) {
+  chosen = id;
+  drawPicture();
+  drawDetails();
+}
+
+// ---- The box you clicked ----
+function drawDetails() {
+  const b = boxes.get(chosen), run = runs[current], here = foundIn.get(run.run), rows = [], used = new Set(['1-path']);
+  let about;
+  if (b.kind === 'endpoint') {
+    about = 'The address the shop calls when a customer checks out. These are the numbers of the run you selected.';
+    used.add('2-runs');
+    rows.push(['Users at the same time', run.users], ['p95 time (ms)', run.p95Ms], ['Failed requests', run.errors],
+      ['Length of the run (seconds)', run.seconds], ['Date', when(run.date)], ['Run', run.run]);
+    here.filter(f => !f.atMethod).forEach(f => {
+      used.add('3-findings');
+      rows.push(['Found in this run', kindName(f.kind)], ['Share of the request spent on it', f.selfShare], ['Time per request spent on it (ms)', f.totalMsPerRequest]);
+    });
+  } else if (b.kind === 'method') {
+    about = 'A piece of the app\'s code that runs during the request.';
+    rows.push(['Class', b.method.class], ['Method', b.method.name]);
+    paths.filter(p => lastMethod(p).id === b.id).forEach(p => {
+      rows.push([`Calls to ${p.tbl} per request (latest run that measured it)`, p.timesPerRequest]);
+    });
+    if (rows.length === 2) about += ' The store has no measured number for it.';
+    const flagged = here.filter(f => f.atMethod === b.id);
+    flagged.forEach(f => {
+      rows.push(['Found in the selected run', kindName(f.kind)], ['Calls from this method per request, selected run', f.stepCallsPerRequest],
+        ['All database calls per request, selected run', f.callsPerRequest]);
+    });
+    if (everFlagged.has(b.id)) {
+      used.add('3-findings');
+      if (!flagged.length) rows.push(['Found in the selected run', 'nothing at this method']);
+    }
+  } else {
+    about = 'Where the app keeps its data. The table\'s name was read from the code, not from the database.';
+    paths.filter(p => 'table ' + p.tbl === b.id).forEach(p => {
+      const m = lastMethod(p);
+      rows.push([`Calls per request from ${shortClass(m)}.${m.name}() (latest run that measured it)`, p.timesPerRequest]);
+    });
+  }
+  byId('details').replaceChildren(
+    el('h3', {}, b.label + ': ' + b.name), el('p', {}, about),
+    el('table', {}, el('tbody', {}, ...rows.filter(r => r[1] != null).map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, String(v)))))),
+    el('p', { class: 'muted' }, used.size > 1 ? 'The Cypher queries that produced this:' : 'The Cypher query that produced this:'),
+    ...[...used].map(q => el('pre', { tabindex: 0 }, data[q].cypher)));
+}
+
+// ---- The slider and its bars ----
+const tallest = Math.max(...runs.map(r => r.p95Ms));
+strip.setAttribute('viewBox', `0 0 ${runs.length - 1} ${tallest}`);
+runs.forEach((r, i) => {
+  strip.append(svg('rect', { class: state(r.p95Ms), x: i - 0.35, width: 0.7, y: tallest - r.p95Ms, height: r.p95Ms }));
+  if (i && runs[i - 1].users === r.users) return;
+  byId('groups').append(el('span', { class: i === runs.length - 1 ? 'last' : '', style: `left:${100 * i / (runs.length - 1)}%` }, num(r.users) + ' users'));
+});
+strip.append(svg('line', { x1: -0.5, x2: runs.length - 0.5, y1: tallest - GOAL_MS, y2: tallest - GOAL_MS }));
+byId('slider').max = runs.length - 1;
+byId('run-count').textContent = num(runs.length);
+byId('goal').textContent = ms(GOAL_MS);
+byId('slider').addEventListener('input', e => { stopPlaying(); show(Number(e.target.value)); });
+
+// ---- Before / after ----
+function stopPlaying() {
+  clearTimeout(player);
+  byId('banner').hidden = true;
+}
+function play(p) {
+  const step = (title, text, runId) => {
+    byId('banner').replaceChildren(el('strong', {}, title), ' ' + text);
+    byId('banner').hidden = false;
+    show(runs.findIndex(r => r.run === runId));
+  };
+  stopPlaying();
+  step('BEFORE the fix.', `${p.branch}, ${num(p.users)} users: p95 ${ms(p.beforeP95)}`, p.beforeRun);
+  byId('top').scrollIntoView({ block: 'start' });
+  player = setTimeout(() => step('AFTER the fix.',
+    `${p.branch}, ${num(p.users)} users: p95 ${ms(p.beforeP95)} → ${ms(p.afterP95)}. Verdict: ${p.verdict}`, p.afterRun), PLAY_MS);
+}
+function whyGrey(p) {
+  if (p.beforeP95 == null || p.afterP95 == null) return 'No before and after times are stored for this one.';
+  if (p.answersSame === false) return 'It was faster, but the app\'s answers changed, so DevBuddy rejected it.';
+  const left = (foundIn.get(p.afterRun) || []).filter(f => f.atMethod).map(f => kindName(f.kind).toLowerCase());
+  return left.length ? `Not proven. Still found after it: ${left.join(', ')}.` : 'Not proven.';
+}
+function proofCard(p) {
+  const proven = p.verdict === 'PROVEN', timed = p.beforeP95 != null && p.afterP95 != null;
+  return el('div', { class: 'proof ' + (proven ? 'proven' : 'grey') },
+    el('div', { class: 'top' }, el('h3', {}, p.branch), el('span', { class: 'verdict' }, (proven ? '✓ ' : '') + p.verdict)),
+    timed ? el('div', { class: 'times' }, `${ms(p.beforeP95)} → ${ms(p.afterP95)}`) : null,
+    el('p', { class: 'muted' }, (timed ? `p95 at ${num(p.users)} users. ` : '') + when(p.date) + '. '
+      + (proven ? `Tests after the fix: ${num(p.testsAfterPassed)} passed, ${num(p.testsAfterFailed)} failed.` + (p.answersSame ? ' Same answers as before.' : '') : whyGrey(p))),
+    proven && p.beforeRun && p.afterRun ? el('button', { class: 'main', type: 'button', onclick: () => play(p) }, '▶ Play before, then after') : null);
+}
+byId('proofs').append(...proofs.filter(p => p.verdict === 'PROVEN').map(proofCard),
+  el('p', { class: 'muted', style: 'margin:16px 0 0' }, 'Other attempts, not proven:'),
+  ...proofs.filter(p => p.verdict !== 'PROVEN').map(proofCard));
+
+// ---- The dots: crossing an arrow takes one second plus twice the measured p95 ----
+let moving = !matchMedia('(prefers-reduced-motion: reduce)').matches, phase = 0, last = null;
+function placeDots() {
+  for (const dot of byId('dots').children) {
+    const { line, length, start } = dot.track;
+    const at = line.getPointAtLength(length * ((phase + start) % 1));
+    dot.setAttribute('cx', at.x);
+    dot.setAttribute('cy', at.y);
+  }
+}
+function frame(time) {
+  if (moving && last != null) {
+    phase = (phase + Math.min(100, time - last) / (1000 + 2 * runs[current].p95Ms)) % 1;
+    placeDots();
+  }
+  last = time;
+  requestAnimationFrame(frame);
+}
+const pauseLabel = () => { byId('pause').textContent = moving ? 'Pause dots' : 'Move dots'; };
+byId('pause').addEventListener('click', () => { moving = !moving; pauseLabel(); });
+pauseLabel();
+
+// Start on the slowest run.
+show(runs.reduce((worst, r, i) => r.p95Ms > runs[worst].p95Ms ? i : worst, 0));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
