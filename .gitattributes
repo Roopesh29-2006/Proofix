@@ -4,3 +4,5 @@ runner/src/test/resources/fixtures/** -text
 tools/*.sh text eol=lf
 packaging/devbuddy text eol=lf
 packaging/devbuddy.cmd text eol=crlf
+# The graph view's shell script must run on every OS, and its data files are compared byte for byte.
+examples/relate/view/** text eol=lf
