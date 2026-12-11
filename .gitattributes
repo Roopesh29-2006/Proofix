@@ -6,3 +6,5 @@ packaging/devbuddy text eol=lf
 packaging/devbuddy.cmd text eol=crlf
 # The graph view's shell script must run on every OS, and its data files are compared byte for byte.
 examples/relate/view/** text eol=lf
+# Vendored files stay byte for byte as published (one of them is a binary).
+examples/relate/view/vendor/** -text
