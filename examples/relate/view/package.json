@@ -1,0 +1,8 @@
+{
+  "name": "devbuddy-graph-view",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test parity.test.mjs"
+  }
+}
