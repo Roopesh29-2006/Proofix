@@ -97,6 +97,24 @@ class GraphViewTest {
         assertEquals(List.of("src=\"data.js\""), Pattern.compile("\\bsrc=\"[^\"]*\"").matcher(page).results().map(MatchResult::group).toList());
     }
 
+    /** Relate in the browser: every file it names is in this repository, by a relative path. */
+    @Test
+    void liveRelateLoadsOnlyFilesOfThisRepository() throws Exception {
+        for (String file : List.of("worker.js", "engine.js", "vendor/relate-wasm/relate.js", "vendor/relate-wasm/envelope.js", "vendor/relate-wasm/trap.js")) {
+            String js = text(VIEW.resolve(file));
+            assertFalse(Pattern.compile("(https?|wss?)://", Pattern.CASE_INSENSITIVE).matcher(js).find(), file + " names no host");
+            List<String> imports = Pattern.compile("from '([^']+)'").matcher(js).results().map(m -> m.group(1)).toList();
+            for (String i : imports) {
+                assertTrue(i.startsWith("./"), file + " imports " + i);
+                assertTrue(Files.isRegularFile(VIEW.resolve(file).resolveSibling(i).normalize()), file + " imports " + i);
+            }
+        }
+        for (String f : List.of("vendor/relate-wasm/relate_bg.wasm", "vendor/relate-wasm/LICENSE", "vendor/relate-wasm/NOTICE", "../quickcart.cypher")) {
+            assertTrue(Files.isRegularFile(VIEW.resolve(f).normalize()), f);
+        }
+        assertTrue(text(VIEW.resolve("index.html")).contains(">Live Relate runs on the hosted page<"));
+    }
+
     @Test
     void thePagesGoalIsTheConfigsAndItSaysWhatTheDotsAre() throws Exception {
         String page = text(VIEW.resolve("index.html"));

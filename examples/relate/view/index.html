@@ -84,6 +84,21 @@
   td:last-child { font-weight: 600; text-align: right; padding-right: 0; }
   pre { background: var(--soft); border-radius: 6px; padding: 10px 12px; overflow-x: auto; font: 12.5px/1.5 Consolas, Menlo, monospace; margin: 4px 0 12px; }
 
+  #ask label { display: block; font-size: 14px; color: var(--ink2); margin: 10px 0 3px; }
+  #ask textarea, #ask input { width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--ink2); border-radius: 6px; padding: 8px 10px; font: 13px/1.5 Consolas, Menlo, monospace; }
+  #ask textarea { display: block; min-height: 190px; resize: vertical; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .buttons [aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  #ask-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 14px; }
+  .runline { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  #ask-error { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 5px solid var(--bad); background: var(--bad-bg); padding: 8px 14px; border-radius: 4px; margin: 12px 0 0; font: 13px/1.5 Consolas, Menlo, monospace; }
+  #ask-rows { overflow: auto; max-height: 460px; margin-top: 12px; }
+  #ask-rows table { width: auto; min-width: 100%; margin: 0; }
+  #ask-rows th, #ask-rows td { width: auto; max-width: 460px; text-align: left; font-weight: 400; padding: 5px 16px 5px 0; overflow-wrap: break-word; }
+  #ask-rows th { font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+  #ask-rows .none { color: var(--ink2); font-style: italic; }
+
   .proof { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
   .proof.proven { border-left: 5px solid var(--good); }
   .proof.grey { background: var(--soft); color: var(--ink2); }
@@ -127,6 +142,21 @@
     <div id="groups" aria-hidden="true"></div>
   </section>
 
+  <p class="card muted" id="ask-hosted" hidden>Live Relate runs on the hosted page</p>
+  <section class="card" id="ask" aria-label="Ask the graph" hidden>
+    <h2>Ask the graph</h2>
+    <p class="muted">Relate itself runs here, inside your browser, on the same graph. Pick a question or write your own Cypher. Nothing you type leaves this page, and the graph cannot be changed.</p>
+    <p id="ask-status" role="status"></p>
+    <div class="buttons" id="ask-questions"></div>
+    <label for="ask-query">Cypher</label>
+    <textarea id="ask-query" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div id="ask-params"></div>
+    <div class="runline"><button class="main" id="ask-run" type="button" disabled>Run</button>
+      <span class="muted" id="ask-summary" role="status"></span></div>
+    <p id="ask-error" role="alert" hidden></p>
+    <div id="ask-rows" tabindex="0" role="region" aria-label="Rows"></div>
+  </section>
+
   <div class="columns">
     <section class="card">
       <h2>Before / after the fix</h2>
@@ -143,7 +173,8 @@
 <script src="data.js"></script>
 <script>
 'use strict';
-// Every measured number on this page is read from data.js (the same JSON as data.json).
+// Every measured number on this page is read from data.js (the same JSON as data.json), except in
+// "Ask the graph", where Relate answers live from quickcart.cypher.
 // The goal is the one exception: it is targetP95Ms in quickcart.devbuddy.yml.
 const GOAL_MS = 1000;
 const PLAY_MS = 6000;
@@ -434,6 +465,94 @@ function frame(time) {
 const pauseLabel = () => { byId('pause').textContent = moving ? 'Pause dots' : 'Move dots'; };
 byId('pause').addEventListener('click', () => { moving = !moving; pauseLabel(); });
 pauseLabel();
+
+// ---- Ask the graph: Relate in a Web Worker (worker.js). Browsers refuse that for a page opened from disk. ----
+const MOST_ROWS = 200;
+const values = {};
+let relate = null;
+function askOff() {
+  if (relate) relate.terminate();
+  relate = null;
+  byId('ask').hidden = true;
+  byId('ask-hosted').hidden = false;
+}
+function startRelate() {
+  if (!location.protocol.startsWith('http') || !window.Worker || !window.WebAssembly) return askOff();
+  byId('ask').hidden = false;
+  byId('ask-run').disabled = true;
+  byId('ask-status').textContent = 'Starting Relate and loading the graph...';
+  relate = new Worker('worker.js', { type: 'module' });
+  relate.onerror = askOff;
+  relate.onmessage = ({ data: message }) => {
+    if (message.failed) { console.warn('Relate did not start:', message.failed); askOff(); }
+    else if (message.ready) askReady(message);
+    else showAnswer(message);
+  };
+}
+function askReady({ questions, nodes, relationships }) {
+  byId('ask-status').textContent = `Ready: ${num(nodes)} nodes and ${num(relationships)} relationships loaded.`;
+  byId('ask-run').disabled = false;
+  if (byId('ask-questions').children.length) return; // started again after a crash: keep what was typed
+  const pick = (q, button) => {
+    for (const b of byId('ask-questions').children) b.setAttribute('aria-pressed', b === button);
+    byId('ask-query').value = q.query;
+    Object.assign(values, q.params);
+    drawParams();
+  };
+  questions.forEach(q => byId('ask-questions').append(
+    el('button', { type: 'button', onclick: e => { pick(q, e.currentTarget); runQuery(); } }, q.title)));
+  pick(questions[0], byId('ask-questions').firstChild);
+}
+/** One input for each $name in the query. */
+function drawParams() {
+  const names = [...new Set([...byId('ask-query').value.matchAll(/\$(\w+)/g)].map(m => m[1]))];
+  byId('ask-params').replaceChildren(...names.map(name => el('div', {}, el('label', { for: 'param-' + name }, '$' + name),
+    el('input', { id: 'param-' + name, value: values[name] ?? '', spellcheck: 'false', autocomplete: 'off',
+      oninput: e => { values[name] = e.target.value; } }))));
+}
+/** As the relate command line reads a parameter: a number, true, false or null if it is one, else text. */
+function paramValue(text) {
+  try {
+    const value = JSON.parse(text);
+    return value !== null && typeof value === 'object' ? text : value;
+  } catch { return text; }
+}
+function runQuery() {
+  if (byId('ask-run').disabled) return;
+  const params = {};
+  byId('ask-params').querySelectorAll('input').forEach(i => { params[i.id.slice('param-'.length)] = paramValue(i.value); });
+  byId('ask-run').disabled = true;
+  byId('ask-summary').textContent = 'Running...';
+  relate.postMessage({ query: byId('ask-query').value, params });
+}
+function cell(value) {
+  if (value === null) return el('td', { class: 'none' }, 'null');
+  return el('td', {}, typeof value === 'object' ? JSON.stringify(value, (k, v) => typeof v === 'bigint' ? String(v) : v) : String(value));
+}
+function showAnswer({ answer, stopped }) {
+  const { error, rows, columns } = answer;
+  byId('ask-run').disabled = false;
+  byId('ask-summary').textContent = '';
+  byId('ask-rows').replaceChildren();
+  byId('ask-error').hidden = !error;
+  byId('ask-error').textContent = !error ? '' : /read access mode/.test(error)
+    ? 'This page only reads the graph, so Relate refused a statement that would change it.' : error;
+  if (stopped) { relate.terminate(); startRelate(); }
+  if (error) return;
+  byId('ask-summary').textContent = `${num(rows.length)} ${rows.length === 1 ? 'row' : 'rows'}`
+    + (rows.length > MOST_ROWS ? `, the first ${num(MOST_ROWS)} shown` : '')
+    + (answer.elapsed_ms != null ? `. Relate's own timing in this browser: ${num(answer.elapsed_ms, 1)} ms` : '');
+  if (!rows.length) return;
+  byId('ask-rows').append(el('table', {}, el('thead', {}, el('tr', {}, ...columns.map(c => el('th', { scope: 'col' }, c)))),
+    el('tbody', {}, ...rows.slice(0, MOST_ROWS).map(row => el('tr', {}, ...columns.map(c => cell(row[c])))))));
+}
+byId('ask-run').addEventListener('click', runQuery);
+byId('ask-query').addEventListener('input', () => {
+  for (const b of byId('ask-questions').children) b.setAttribute('aria-pressed', false);
+  drawParams();
+});
+byId('ask-query').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runQuery(); } });
+startRelate();
 
 // Start on the slowest run.
 show(runs.reduce((worst, r, i) => r.p95Ms > runs[worst].p95Ms ? i : worst, 0));
