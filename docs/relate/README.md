@@ -4,6 +4,14 @@ DevBuddy stores what it measures about an app - its code, load-test runs, the pr
 found, the fixes tried and the proofs of those fixes - as one connected graph in Relate. People and
 AI agents can then ask, in Cypher, why the app is slow and see the measured proof.
 
+## See it as a picture
+
+Open `examples/relate/view/index.html` (double-click; no install, no network). It shows checkout
+from the endpoint to the database tables, every measured run on a slider, and each proven fix
+before and after. Every measured number in it is Relate's answer to a query in
+`examples/relate/view/queries/`. What it leaves out, and how to rebuild its data:
+`docs/relate/GRAPH-VIEW-STATUS.md`.
+
 ## Try it without building DevBuddy
 
 From a clone of this repository. Install relate (commands from relatedb.ai), then ask question 1

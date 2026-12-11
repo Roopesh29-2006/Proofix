@@ -10,6 +10,8 @@ DevBuddy stores what it measures (code, load-test runs, findings, fixes and thei
 connected graph in Relate. People and AI agents can ask why an app is slow and see the measured
 proof, in plain Cypher. Details: docs/relate/README.md. The five questions with real output: docs/relate/QUESTIONS.md.
 
+See it as a picture: open `examples/relate/view/index.html` from a clone (double-click; no install, no network).
+
 Try it in 3 commands, without building DevBuddy (from a clone of this repo):
 
 ```
