@@ -12,6 +12,14 @@ before and after. Every measured number in it is Relate's answer to a query in
 `examples/relate/view/queries/`. What it leaves out, and how to rebuild its data:
 `docs/relate/GRAPH-VIEW-STATUS.md`.
 
+## Live in your browser
+
+On the hosted page, `examples/relate/view/` on this repository's GitHub Pages site, Relate itself
+runs inside the browser (the official WebAssembly build). Press one of the five questions or write
+your own Cypher; nothing is installed and nothing is sent anywhere. The five questions return the
+same rows as native relate. How that is tested, and how to serve the page yourself:
+`docs/relate/WASM-STATUS.md`.
+
 ## Try it without building DevBuddy
 
 From a clone of this repository. Install relate (commands from relatedb.ai), then ask question 1

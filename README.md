@@ -12,6 +12,10 @@ proof, in plain Cypher. Details: docs/relate/README.md. The five questions with 
 
 See it as a picture: open `examples/relate/view/index.html` from a clone (double-click; no install, no network).
 
+Live in your browser: on the hosted page (`examples/relate/view/` on this repository's GitHub Pages
+site), Relate itself runs in the browser; press one of the five questions or write your own Cypher.
+Details: docs/relate/WASM-STATUS.md.
+
 Try it in 3 commands, without building DevBuddy (from a clone of this repo):
 
 ```
