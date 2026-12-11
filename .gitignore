@@ -53,3 +53,5 @@ backend/task_4_3_review.txt
 
 # ---- Angiogram: the OpenTelemetry agent is downloaded and verified, never committed ----
 *javaagent*.jar
+
+*.auth-token
